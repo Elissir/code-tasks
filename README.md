@@ -17,6 +17,16 @@ Las dos usan la misma lista y se actualizan en vivo.
 | Login dentro de Discord | función `prioridades-discord` de Supabase: solo entran miembros del servidor del equipo |
 | Avisos al canal | trigger `prioridades_avisar`: publica en el webhook guardado en `secretos` (`discord-webhook`) al agregar, completar o subir algo al puesto #1 |
 
+## App instalable y notificaciones de Windows
+
+- Chrome y Edge la pueden **instalar** (botón "⬇ Instalar" o el ícono de la barra de direcciones): queda con ícono propio en la barra de tareas.
+- **🔔 Activar avisos** suscribe el navegador (tabla `prioridades_suscripciones`). Cuando otra persona agrega, completa o sube algo al #1,
+  el trigger `prioridades_avisar` llama a la función `prioridades-push`, que manda una notificación de Windows aunque la página esté cerrada.
+- `sw.js` muestra la notificación y pone el contador en el ícono de la app instalada. Con la pestaña abierta en segundo plano,
+  además el título dice "(n)" y el ícono de la pestaña lleva un punto rojo. Todo se limpia al mirar la lista.
+- Las claves de Web Push están en `secretos` (`vapid-publica`, `vapid-privada`, `push-interno`). Las generó la propia base y la función.
+- Íconos: `icono-192.png`, `icono-512.png`, `icono-maskable-512.png`, `favicon.png` y `favicon-aviso.png`.
+
 ## App de Discord (Developer Portal)
 
 - Client ID `1583872349730504726`. El secreto está en Supabase > Edge Functions > Secrets (`DISCORD_CLIENT_SECRET`).

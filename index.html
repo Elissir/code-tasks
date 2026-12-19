@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Prioridades</title>
+  <meta name="theme-color" content="#2563eb">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" id="favicon" href="favicon.png">
+  <link rel="apple-touch-icon" href="icono-192.png">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
 </head>
@@ -11,7 +15,13 @@
   <main>
     <header>
       <a id="volver" class="volver" href="/" hidden>← Portal</a>
-      <h1>Prioridades</h1>
+      <div class="titular">
+        <h1>Prioridades</h1>
+        <div class="extras">
+          <button type="button" id="btn-instalar" class="extra" title="Instalar como app: ícono propio en la barra de tareas" hidden>⬇ Instalar</button>
+          <button type="button" id="btn-avisos" class="extra" hidden>🔔 Activar avisos</button>
+        </div>
+      </div>
       <p class="ayuda">Arriba es más importante. Arrastra para reordenar.</p>
     </header>
 

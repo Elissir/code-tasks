@@ -30,7 +30,7 @@ function avisar(texto) {
 
 // ---------- Conexión: portal ----------
 async function conectarPortal() {
-  const { supabase, exigirSesion } = await import('/sesion.js');
+  const { supabase, exigirSesion, SUPABASE_URL } = await import('/sesion.js');
   await exigirSesion();
   $('#volver').hidden = false;
 
@@ -47,6 +47,7 @@ async function conectarPortal() {
   };
   return {
     supabase,
+    supabaseUrl: SUPABASE_URL,
     listar,
     agregar: (titulo) => rpc('prioridad_agregar', { p_titulo: titulo }),
     mover: (id, antesDe) => rpc('prioridad_mover', { p_id: id, p_antes_de: antesDe }),
@@ -194,9 +195,118 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && api) refrescar();
 });
 
+// ---------- Avisos: app instalable, notificaciones de Windows y contador ----------
+// Solo en el portal (dentro de Discord no hay notificaciones del navegador).
+// Las notificaciones llegan aunque la página esté cerrada (sw.js); con la página abierta
+// pero en segundo plano, además el título dice "(n)" y el ícono de la pestaña lleva un punto rojo.
+const TITULO = document.title;
+let novedades = 0;
+let pedidoInstalar = null;
+
+// Este evento puede llegar antes del login: se escucha desde el principio.
+window.addEventListener('beforeinstallprompt', (e) => {
+  if (enDiscord) return;
+  e.preventDefault();
+  pedidoInstalar = e;
+  $('#btn-instalar').hidden = false;
+});
+window.addEventListener('appinstalled', () => ($('#btn-instalar').hidden = true));
+$('#btn-instalar').addEventListener('click', async () => {
+  if (!pedidoInstalar) return;
+  pedidoInstalar.prompt();
+  await pedidoInstalar.userChoice;
+  pedidoInstalar = null;
+  $('#btn-instalar').hidden = true;
+});
+
+const mirando = () => !document.hidden && document.hasFocus();
+
+function marcarNovedad() {
+  if (mirando()) return;
+  novedades++;
+  document.title = `(${novedades}) ${TITULO}`;
+  $('#favicon').href = 'favicon-aviso.png';
+}
+
+function marcarVisto() {
+  if (enDiscord) return;
+  novedades = 0;
+  document.title = TITULO;
+  $('#favicon').href = 'favicon.png';
+  navigator.clearAppBadge?.().catch(() => {});
+  navigator.serviceWorker?.ready.then((reg) => reg.active?.postMessage({ tipo: 'visto' }));
+}
+
+const deB64url = (s) =>
+  Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
+
+async function prepararAvisos() {
+  if (!('serviceWorker' in navigator)) return;
+  await navigator.serviceWorker.register('sw.js');
+  const reg = await navigator.serviceWorker.ready;
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data?.tipo === 'novedad') marcarNovedad();
+  });
+  marcarVisto();
+
+  if (!('PushManager' in window) || !('Notification' in window)) return;
+  const boton = $('#btn-avisos');
+  const pintar = (activo) => {
+    boton.hidden = false;
+    boton.classList.toggle('activo', activo);
+    boton.textContent = activo ? '🔔 Avisos activados' : '🔔 Activar avisos';
+    boton.title = activo
+      ? 'Toca para dejar de recibir notificaciones en este navegador'
+      : 'Recibir una notificación de Windows cuando otra persona cambie la lista';
+  };
+  const guardar = async (sub) => {
+    const j = sub.toJSON();
+    const { error } = await api.supabase
+      .from('prioridades_suscripciones')
+      .upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth });
+    if (error) throw new Error(`No se pudieron guardar los avisos: ${error.message}`);
+  };
+
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && Notification.permission === 'granted') {
+    guardar(sub).catch((e) => avisar(e.message)); // por si la base la borró
+    pintar(true);
+  } else {
+    pintar(false);
+  }
+
+  boton.addEventListener('click', async () => {
+    try {
+      if (sub) {
+        await api.supabase.from('prioridades_suscripciones').delete().eq('endpoint', sub.endpoint);
+        await sub.unsubscribe();
+        sub = null;
+        pintar(false);
+        return;
+      }
+      if ((await Notification.requestPermission()) !== 'granted') {
+        avisar('El navegador no dio permiso para notificaciones. Se habilita desde el candado de la barra de direcciones.');
+        return;
+      }
+      const r = await fetch(`${api.supabaseUrl}/functions/v1/prioridades-push`);
+      const { clavePublica } = await r.json();
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deB64url(clavePublica) });
+      await guardar(sub);
+      pintar(true);
+      avisar('');
+    } catch (e) {
+      avisar(e.message);
+    }
+  });
+}
+
+document.addEventListener('visibilitychange', () => mirando() && marcarVisto());
+window.addEventListener('focus', marcarVisto);
+
 // ---------- Arranque ----------
 try {
   api = enDiscord ? await conectarDiscord() : await conectarPortal();
+  if (!enDiscord) prepararAvisos().catch((e) => console.error('avisos', e));
   api.supabase
     .channel('prioridades')
     .on('broadcast', { event: 'cambio' }, refrescar)

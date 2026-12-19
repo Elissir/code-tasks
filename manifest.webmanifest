@@ -1,0 +1,17 @@
+{
+  "name": "Prioridades · Bros Fight Fire",
+  "short_name": "Prioridades",
+  "description": "Lista de prioridades del equipo: arriba es lo más importante.",
+  "id": "/prioridades/",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f1217",
+  "theme_color": "#2563eb",
+  "lang": "es",
+  "icons": [
+    { "src": "icono-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icono-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icono-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -45,6 +45,20 @@ main {
 .volver { color: var(--suave); text-decoration: none; font-size: 13px; }
 .volver:hover { color: var(--acento); }
 h1 { margin: 4px 0 0; font-size: 22px; }
+.titular { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.extras { margin-left: auto; display: flex; gap: 6px; }
+.extra {
+  padding: 6px 12px;
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--texto);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.extra:hover { border-color: var(--acento); }
+.extra.activo { color: var(--suave); }
 .ayuda { margin: 4px 0 16px; color: var(--suave); font-size: 13px; }
 
 form { display: flex; gap: 8px; margin-bottom: 12px; }
