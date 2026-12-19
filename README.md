@@ -1,33 +1,24 @@
-# Prioridades
+# Code Tasks
 
-Lista de prioridades del equipo de Bros Fight Fire. El orden es la prioridad: arriba es lo más importante.
+Tablero de tareas de código del equipo de Bros Fight Fire: <https://bff.elissirgames.com/code-tasks/> (login con Google, como el roadmap).
 
-- En el portal: <https://bff.elissirgames.com/prioridades/> (login con Google, como el roadmap).
-- Dentro de Discord: como Activity, desde el lanzador de apps de un canal del servidor del equipo.
-
-Las dos usan la misma lista y se actualizan en vivo.
+- Cuatro columnas: **To Do**, **Doing**, **To Review** y **Done**. Se arrastra para ordenar (arriba = más importante) y entre columnas para cambiar el estado.
+- Cada tarea tiene una ficha con descripción, **fotos** (subir, pegar con Ctrl+V o arrastrar) y **comentarios** (también con fotos).
+- **Archivar** la saca del tablero sin borrarla; desde "Archivadas" se puede restaurar.
+- **Sin ver:** una tarjeta con punto rojo cambió (nueva, de columna, editada, con fotos o comentarios nuevos) desde la última vez que *tú* la abriste. Se guarda en el servidor: sigue marcada aunque cierres la app, hasta que abras esa tarea.
+- **App instalable y notificaciones de Windows:** "⬇ Instalar" la deja con ícono propio en la barra de tareas; "🔔 Activar avisos" manda una notificación cuando otra persona crea, mueve o comenta una tarea, aunque la app esté cerrada. El número sobre el ícono = tareas sin ver (Windows solo lo dibuja con la ventana abierta o minimizada).
 
 ## Cómo está armado
 
 | Pieza | Dónde |
 |---|---|
 | Página (sin compilación) | `index.html`, `app.js`, `styles.css` en este repo, publicado con GitHub Pages |
-| Librerías | `vendor/`: Supabase, el SDK de Discord y SortableJS, en copias locales porque dentro de Discord no se puede cargar nada de afuera |
-| Datos | tabla `prioridades` de Supabase ("Time Tracker"). Se escribe con las funciones `prioridad_agregar`, `prioridad_mover`, `prioridad_completar` y `prioridad_borrar` |
-| Login dentro de Discord | función `prioridades-discord` de Supabase: solo entran miembros del servidor del equipo |
-| Avisos al canal | trigger `prioridades_avisar`: publica en el webhook guardado en `secretos` (`discord-webhook`) al agregar, completar o subir algo al puesto #1 |
+| Login | `/sesion.js` del portal (Google + Supabase; entra quien esté en `miembros`) |
+| Arrastre | `vendor/sortable.js` (SortableJS, copia local) |
+| Datos | Supabase "Time Tracker": `code_tasks`, `code_tasks_comentarios`, `code_tasks_actividad`, `code_tasks_vistas` y la vista `code_tasks_tablero` (con `sin_ver`). Se escribe con las funciones `code_task_*` (ver la guía `leeme` de la base) |
+| Fotos | bucket privado `code-tasks` de Storage (`img/<hash>.<ext>`) |
+| En vivo | los triggers mandan un aviso Realtime `cambio` en el canal `code-tasks` y la página recarga |
+| Notificaciones | `sw.js` + función `code-tasks-push`; suscripciones en `code_tasks_suscripciones`; claves en `secretos` (`vapid-publica`, `vapid-privada`, `push-interno`) |
+| Íconos | `icono-192.png`, `icono-512.png`, `icono-maskable-512.png`, `favicon.png` y `favicon-aviso.png` |
 
-## App instalable y notificaciones de Windows
-
-- Chrome y Edge la pueden **instalar** (botón "⬇ Instalar" o el ícono de la barra de direcciones): queda con ícono propio en la barra de tareas.
-- **🔔 Activar avisos** suscribe el navegador (tabla `prioridades_suscripciones`). Cuando otra persona agrega, completa o sube algo al #1,
-  el trigger `prioridades_avisar` llama a la función `prioridades-push`, que manda una notificación de Windows aunque la página esté cerrada.
-- `sw.js` muestra la notificación y pone el contador en el ícono de la app instalada. Con la pestaña abierta en segundo plano,
-  además el título dice "(n)" y el ícono de la pestaña lleva un punto rojo. Todo se limpia al mirar la lista.
-- Las claves de Web Push están en `secretos` (`vapid-publica`, `vapid-privada`, `push-interno`). Las generó la propia base y la función.
-- Íconos: `icono-192.png`, `icono-512.png`, `icono-maskable-512.png`, `favicon.png` y `favicon-aviso.png`.
-
-## App de Discord (Developer Portal)
-
-- Client ID `1583872349730504726`. El secreto está en Supabase > Edge Functions > Secrets (`DISCORD_CLIENT_SECRET`).
-- Mapeos de URL de la Activity: `/` → `bff.elissirgames.com/prioridades` y `/supabase` → `toxjxdbpmonzejdkcabt.supabase.co`.
+Antes se llamaba "Prioridades" (`/prioridades/`, que ahora reenvía acá).

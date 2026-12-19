@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Prioridades</title>
+  <title>Code Tasks</title>
   <meta name="theme-color" content="#2563eb">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" id="favicon" href="favicon.png">
@@ -12,27 +12,78 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <main>
-    <header>
-      <a id="volver" class="volver" href="/" hidden>← Portal</a>
-      <div class="titular">
-        <h1>Prioridades</h1>
-        <div class="extras">
-          <button type="button" id="btn-instalar" class="extra" title="Instalar como app: ícono propio en la barra de tareas" hidden>⬇ Instalar</button>
-          <button type="button" id="btn-avisos" class="extra" hidden>🔔 Activar avisos</button>
-        </div>
+  <header class="barra">
+    <a class="volver" href="/">← Portal</a>
+    <h1>Code Tasks</h1>
+    <span id="pendientes" class="pendientes" hidden></span>
+    <div class="extras">
+      <button type="button" id="btn-archivo" class="extra">🗄 Archivadas</button>
+      <button type="button" id="btn-instalar" class="extra" title="Instalar como app: ícono propio en la barra de tareas" hidden>⬇ Instalar</button>
+      <button type="button" id="btn-avisos" class="extra" hidden>🔔 Activar avisos</button>
+    </div>
+  </header>
+
+  <p id="aviso" class="aviso">Conectando…</p>
+
+  <main id="tablero" class="tablero"></main>
+
+  <section id="archivo" class="archivo" hidden>
+    <h2>Archivadas</h2>
+    <p class="ayuda">Las tareas archivadas no se pierden: se pueden abrir y restaurar a su columna.</p>
+    <ol id="archivo-lista"></ol>
+    <p id="archivo-vacio" class="vacio" hidden>No hay tareas archivadas.</p>
+  </section>
+
+  <dialog id="ficha" aria-labelledby="f-titulo">
+    <div class="ficha">
+      <div class="ficha-cabeza">
+        <label class="columna-elegir">Columna
+          <select id="f-columna">
+            <option value="todo">To Do</option>
+            <option value="doing">Doing</option>
+            <option value="review">To Review</option>
+            <option value="done">Done</option>
+          </select>
+        </label>
+        <button type="button" id="f-cerrar" class="icono" title="Cerrar (Esc)" aria-label="Cerrar">✕</button>
       </div>
-      <p class="ayuda">Arriba es más importante. Arrastra para reordenar.</p>
-    </header>
 
-    <form id="nueva" autocomplete="off">
-      <input id="titulo" maxlength="200" placeholder="Nueva tarea…" aria-label="Nueva tarea" disabled>
-      <button type="submit" disabled>Agregar</button>
-    </form>
+      <input id="f-titulo" class="f-titulo" maxlength="200" aria-label="Título">
+      <p id="f-meta" class="meta"></p>
+      <textarea id="f-desc" class="f-desc" rows="3" placeholder="Descripción (opcional)" aria-label="Descripción"></textarea>
 
-    <p id="aviso" class="aviso">Conectando…</p>
-    <ol id="lista"></ol>
-    <p id="vacia" class="vacia" hidden>No hay tareas. Agrega la primera arriba.</p>
-  </main>
+      <section class="bloque">
+        <div class="bloque-cabeza">
+          <h3>Fotos</h3>
+          <label class="extra">📷 Agregar<input id="f-subir" type="file" accept="image/*" multiple hidden></label>
+        </div>
+        <div id="f-fotos" class="fotos"></div>
+        <p class="ayuda">También puedes pegarlas con Ctrl+V o arrastrarlas acá.</p>
+      </section>
+
+      <section class="bloque">
+        <h3>Comentarios</h3>
+        <div id="f-comentarios" class="comentarios"></div>
+        <p id="f-sin-comentarios" class="ayuda">Todavía no hay comentarios.</p>
+        <div id="f-redactar" class="redactar">
+          <textarea id="f-comentario" rows="2" placeholder="Escribe un comentario… (Ctrl+Enter para enviar; pega o arrastra fotos)" aria-label="Nuevo comentario"></textarea>
+          <div id="f-adjuntos" class="fotos chicas"></div>
+          <div class="redactar-pie">
+            <label class="extra">📷<input id="f-adjuntar" type="file" accept="image/*" multiple hidden></label>
+            <button type="button" id="f-enviar" class="primario">Comentar</button>
+          </div>
+        </div>
+      </section>
+
+      <p id="f-aviso" class="aviso" hidden></p>
+
+      <div class="ficha-pie">
+        <button type="button" id="f-archivar" class="extra">🗄 Archivar</button>
+        <button type="button" id="f-restaurar" class="extra" hidden>↩ Restaurar</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="visor" class="visor"><img id="visor-img" alt=""></dialog>
 </body>
 </html>

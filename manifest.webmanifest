@@ -1,8 +1,8 @@
 {
-  "name": "Prioridades · Bros Fight Fire",
-  "short_name": "Prioridades",
-  "description": "Lista de prioridades del equipo: arriba es lo más importante.",
-  "id": "/prioridades/",
+  "name": "Code Tasks · Bros Fight Fire",
+  "short_name": "Code Tasks",
+  "description": "Tablero de tareas de código del equipo: To Do, Doing, To Review y Done.",
+  "id": "/code-tasks/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
