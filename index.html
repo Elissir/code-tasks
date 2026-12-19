@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prioridades</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <a id="volver" class="volver" href="/" hidden>← Portal</a>
+      <h1>Prioridades</h1>
+      <p class="ayuda">Arriba es más importante. Arrastra para reordenar.</p>
+    </header>
+
+    <form id="nueva" autocomplete="off">
+      <input id="titulo" maxlength="200" placeholder="Nueva tarea…" aria-label="Nueva tarea" disabled>
+      <button type="submit" disabled>Agregar</button>
+    </form>
+
+    <p id="aviso" class="aviso">Conectando…</p>
+    <ol id="lista"></ol>
+    <p id="vacia" class="vacia" hidden>No hay tareas. Agrega la primera arriba.</p>
+  </main>
+</body>
+</html>

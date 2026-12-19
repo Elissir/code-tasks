@@ -1,0 +1,122 @@
+/* Misma paleta que el roadmap y props. */
+:root {
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --texto: #1c2330;
+  --suave: #5f6b7d;
+  --borde: #dfe3ea;
+  --hover: #eef1f5;
+  --acento: #2563eb;
+  --ok: #16a34a;
+  --peligro: #dc2626;
+  --radio: 8px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1217;
+    --panel: #171b22;
+    --texto: #e6e9ef;
+    --suave: #9aa4b4;
+    --borde: #2a313c;
+    --hover: #20262f;
+    --acento: #4f8cff;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--texto);
+}
+
+main {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+
+.volver { color: var(--suave); text-decoration: none; font-size: 13px; }
+.volver:hover { color: var(--acento); }
+h1 { margin: 4px 0 0; font-size: 22px; }
+.ayuda { margin: 4px 0 16px; color: var(--suave); font-size: 13px; }
+
+form { display: flex; gap: 8px; margin-bottom: 12px; }
+
+input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--panel);
+  color: var(--texto);
+  font: inherit;
+}
+input:focus { outline: 2px solid var(--acento); outline-offset: -1px; }
+
+form button {
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radio);
+  background: var(--acento);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+form button:disabled, input:disabled { opacity: .5; cursor: default; }
+
+.aviso { margin: 8px 0; color: var(--suave); font-size: 13px; }
+.vacia { color: var(--suave); text-align: center; padding: 32px 0; }
+
+ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+
+li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 8px;
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  cursor: grab;
+  user-select: none;
+}
+li:hover { background: var(--hover); }
+li.elegida { cursor: grabbing; border-color: var(--acento); }
+li.fantasma { opacity: .35; }
+
+.asa { color: var(--suave); }
+.n {
+  min-width: 1.6em;
+  color: var(--suave);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+li:first-child .n { color: var(--acento); }
+
+.cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.t { overflow-wrap: anywhere; }
+.quien { color: var(--suave); font-size: 12px; }
+
+li button {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--suave);
+  font-size: 15px;
+  cursor: pointer;
+}
+li button.hecha:hover { background: var(--ok); color: #fff; }
+li button.borrar:hover { background: var(--peligro); color: #fff; }
