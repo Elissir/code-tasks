@@ -530,7 +530,7 @@ async function prepararAvisos() {
     boton.textContent = activo ? '🔔 Avisos activados' : '🔔 Activar avisos';
     boton.title = activo
       ? 'Toca para dejar de recibir notificaciones en este navegador'
-      : 'Recibir una notificación de Windows cuando otra persona cree, mueva o comente una tarea';
+      : 'Recibir una notificación de Windows cuando otra persona cambie una tarea: la cree, la mueva, la edite, le ponga fotos, la comente o la archive';
   };
   const guardar = async (sub) => {
     const j = sub.toJSON();
