@@ -150,10 +150,64 @@ h1 { margin: 0; font-size: 20px; }
   border-radius: 50%;
   background: var(--aviso);
 }
+.etiqueta-bug {
+  align-self: flex-start;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgb(220 38 38 / .12);
+  color: #dc2626;
+  font-size: 11px;
+  font-weight: 600;
+}
+@media (prefers-color-scheme: dark) { .etiqueta-bug { color: #f87171; background: rgb(248 113 113 / .15); } }
+.pie { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 0; }
+.pie .meta:empty { display: none; }
+.asignado {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  max-width: 60%;
+  color: var(--suave);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inicial {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--hover);
+  border: 1px solid var(--borde);
+  color: var(--texto);
+  font-size: 10px;
+  font-weight: 700;
+}
+.asignado.yo .inicial { background: var(--acento); border-color: var(--acento); color: #fff; }
 .tarjeta.elegida { cursor: grabbing; border-color: var(--acento); }
 .tarjeta.fantasma { opacity: .35; }
 
+.nueva { display: flex; gap: 4px; }
+.tipo-nueva {
+  flex: none;
+  width: 34px;
+  border: 1px dashed var(--borde);
+  border-radius: var(--radio);
+  background: transparent;
+  cursor: pointer;
+  filter: grayscale(1);
+  opacity: .6;
+}
+.tipo-nueva:hover { opacity: 1; }
+.tipo-nueva[aria-pressed="true"] { filter: none; opacity: 1; border-style: solid; border-color: #dc2626; background: rgb(220 38 38 / .12); }
+.nueva.bug input { border-color: #dc2626; }
 .nueva input {
+  flex: 1;
+  min-width: 0;
   width: 100%;
   padding: 8px 10px;
   border: 1px dashed var(--borde);
@@ -189,9 +243,10 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 
 #ficha { width: min(720px, calc(100vw - 24px)); max-height: calc(100vh - 32px); }
 .ficha { display: flex; flex-direction: column; gap: 10px; padding: 16px 20px 20px; }
-.ficha-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.columna-elegir { display: flex; align-items: center; gap: 8px; color: var(--suave); font-size: 13px; }
-.columna-elegir select {
+.ficha-cabeza { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.campos { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.campo { display: flex; align-items: center; gap: 8px; color: var(--suave); font-size: 13px; }
+.campo select {
   padding: 5px 8px;
   border: 1px solid var(--borde);
   border-radius: 6px;

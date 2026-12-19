@@ -3,10 +3,11 @@
 Tablero de tareas de código del equipo de Bros Fight Fire: <https://bff.elissirgames.com/code-tasks/> (login con Google, como el roadmap).
 
 - Cuatro columnas: **To Do**, **Doing**, **To Review** y **Done**. Se arrastra para ordenar (arriba = más importante) y entre columnas para cambiar el estado.
+- Cada tarea es **task** o **bug** (🐞) y puede tener a alguien **asignado** (se ve en la tarjeta con sus iniciales). El botón 🐞 al lado de "+ Nueva tarea" la crea directamente como bug.
 - Cada tarea tiene una ficha con descripción, **fotos** (subir, pegar con Ctrl+V o arrastrar) y **comentarios** (también con fotos).
 - **Archivar** la saca del tablero sin borrarla; desde "Archivadas" se puede restaurar.
 - **Sin ver:** una tarjeta con punto rojo cambió (nueva, de columna, editada, con fotos o comentarios nuevos) desde la última vez que *tú* la abriste. Se guarda en el servidor: sigue marcada aunque cierres la app, hasta que abras esa tarea.
-- **App instalable y notificaciones de Windows:** "⬇ Instalar" la deja con ícono propio en la barra de tareas; "🔔 Activar avisos" manda una notificación cuando otra persona cambia una tarea (la crea, la mueve de columna, edita el título o la descripción, agrega o quita fotos, comenta, la archiva o la restaura), aunque la app esté cerrada. El número sobre el ícono = tareas sin ver (Windows solo lo dibuja con la ventana abierta o minimizada).
+- **App instalable y notificaciones de Windows:** "⬇ Instalar" la deja con ícono propio en la barra de tareas; "🔔 Activar avisos" manda una notificación cuando otra persona cambia una tarea (la crea, la mueve de columna, edita el título, la descripción, el tipo o el asignado, agrega o quita fotos, comenta, la archiva o la restaura), aunque la app esté cerrada. El número sobre el ícono = tareas sin ver (Windows solo lo dibuja con la ventana abierta o minimizada).
 
 ## Cómo está armado
 

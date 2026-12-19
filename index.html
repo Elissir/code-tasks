@@ -37,14 +37,25 @@
   <dialog id="ficha" aria-labelledby="f-titulo">
     <div class="ficha">
       <div class="ficha-cabeza">
-        <label class="columna-elegir">Columna
-          <select id="f-columna">
-            <option value="todo">To Do</option>
-            <option value="doing">Doing</option>
-            <option value="review">To Review</option>
-            <option value="done">Done</option>
-          </select>
-        </label>
+        <div class="campos">
+          <label class="campo">Columna
+            <select id="f-columna">
+              <option value="todo">To Do</option>
+              <option value="doing">Doing</option>
+              <option value="review">To Review</option>
+              <option value="done">Done</option>
+            </select>
+          </label>
+          <label class="campo">Tipo
+            <select id="f-tipo">
+              <option value="task">Task</option>
+              <option value="bug">🐞 Bug</option>
+            </select>
+          </label>
+          <label class="campo">Asignada a
+            <select id="f-asignado"></select>
+          </label>
+        </div>
         <button type="button" id="f-cerrar" class="icono" title="Cerrar (Esc)" aria-label="Cerrar">✕</button>
       </div>
 

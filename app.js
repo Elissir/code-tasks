@@ -25,6 +25,11 @@ function crear(tag, clase, texto) {
   return e;
 }
 const corto = (quien) => (quien ?? '').split('@')[0];
+let miembros = []; // [{ email, nombre }] para el selector de asignado
+// Nombre para mostrar: el de miembros si lo tiene, si no lo que va antes de la @.
+const nombreDe = (email) =>
+  miembros.find((m) => m.email.toLowerCase() === (email ?? '').toLowerCase())?.nombre?.trim() || corto(email);
+const iniciales = (nombre) => nombre.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
 const fecha = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 let supabase = null;
@@ -104,13 +109,30 @@ function armarTablero() {
     input.placeholder = '+ Nueva tarea';
     input.maxLength = 200;
     input.setAttribute('aria-label', `Nueva tarea en ${c.nombre}`);
-    form.append(input);
+    // Botón 🐞: la próxima que se cree en esta columna sale como bug.
+    const esBug = crear('button', 'tipo-nueva', '🐞');
+    esBug.type = 'button';
+    esBug.setAttribute('aria-pressed', 'false');
+    const pintarBug = () => {
+      const bug = esBug.getAttribute('aria-pressed') === 'true';
+      esBug.title = bug ? 'Se va a crear como bug (toca para que sea task)' : 'Crear como bug';
+      input.placeholder = bug ? '+ Nuevo bug' : '+ Nueva tarea';
+      form.classList.toggle('bug', bug);
+    };
+    esBug.addEventListener('click', () => {
+      esBug.setAttribute('aria-pressed', String(esBug.getAttribute('aria-pressed') !== 'true'));
+      pintarBug();
+      input.focus();
+    });
+    pintarBug();
+    form.append(input, esBug);
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const titulo = input.value.trim();
       if (!titulo) return;
       input.value = '';
-      ejecutar(() => rpc('code_task_crear', { p_titulo: titulo, p_columna: c.id }));
+      const tipo = esBug.getAttribute('aria-pressed') === 'true' ? 'bug' : 'task';
+      ejecutar(() => rpc('code_task_crear', { p_titulo: titulo, p_columna: c.id, p_tipo: tipo }));
     });
 
     sec.append(cabeza, ol, form);
@@ -150,12 +172,21 @@ function tarjeta(t) {
     punto.title = `Cambió desde que la viste (${corto(t.ultimo_cambio_por)})`;
     li.append(punto);
   }
+  if (t.tipo === 'bug') li.append(crear('span', 'etiqueta-bug', '🐞 Bug'));
   li.append(crear('span', 't', t.titulo));
+  const pie = crear('span', 'pie');
   const partes = [];
   if (t.n_imagenes) partes.push(`📷 ${t.n_imagenes}`);
   if (t.n_comentarios) partes.push(`💬 ${t.n_comentarios}`);
-  partes.push(corto(t.creado_por));
-  li.append(crear('span', 'meta', partes.join(' · ')));
+  pie.append(crear('span', 'meta', partes.join(' · ')));
+  if (t.asignado) {
+    const nombre = nombreDe(t.asignado);
+    const chip = crear('span', `asignado${t.asignado.toLowerCase() === yo ? ' yo' : ''}`);
+    chip.title = `Asignada a ${nombre}`;
+    chip.append(crear('span', 'inicial', iniciales(nombre)), crear('span', null, nombre));
+    pie.append(chip);
+  }
+  li.append(pie);
   return li;
 }
 
@@ -199,7 +230,7 @@ async function cargarArchivo() {
   $('#archivo-lista').replaceChildren(
     ...lista.map((t) => {
       const li = crear('li', 'archivada');
-      const titulo = crear('button', 'link', t.titulo);
+      const titulo = crear('button', 'link', t.tipo === 'bug' ? `🐞 ${t.titulo}` : t.titulo);
       titulo.type = 'button';
       titulo.addEventListener('click', () => abrirFicha(t.id));
       const meta = crear('span', 'meta', `${COLUMNAS.find((c) => c.id === t.columna)?.nombre} · archivada ${fecha(t.archivada)}`);
@@ -303,6 +334,7 @@ async function quitarFoto(src) {
 // ---------- Ficha de una tarea ----------
 const ficha = $('#ficha');
 let adjuntos = []; // fotos esperando para el próximo comentario
+const vistosPedidos = new Set(); // "<id>|<último cambio>" ya marcados como vistos
 
 async function abrirFicha(id) {
   if (fichaId !== id) {
@@ -350,6 +382,9 @@ async function refrescarFicha() {
   if (document.activeElement !== $('#f-desc')) $('#f-desc').value = t.descripcion;
   $('#f-columna').value = t.columna;
   $('#f-columna').disabled = !!t.archivada;
+  $('#f-tipo').value = t.tipo;
+  llenarAsignados(t.asignado);
+  $('#f-asignado').value = t.asignado ?? '';
   $('#f-meta').textContent =
     `Creada por ${corto(t.creado_por)} · ${fecha(t.creado)}` + (t.archivada ? ` · Archivada ${fecha(t.archivada)}` : '');
   $('#f-archivar').hidden = !!t.archivada;
@@ -358,8 +393,11 @@ async function refrescarFicha() {
   await dibujarComentarios(comentarios);
 
   // Abrirla (o tenerla abierta mientras cambia) la da por vista.
+  // Una sola vez por cada cambio nuevo: si fallara, no queda pidiendo en bucle.
   const estado = tareas.find((x) => x.id === id);
-  if (!estado || estado.sin_ver) {
+  const marca = `${id}|${estado?.ultimo_cambio ?? t.version}`;
+  if ((!estado || estado.sin_ver) && !vistosPedidos.has(marca)) {
+    vistosPedidos.add(marca);
     await rpc('code_task_visto', { p_id: id }).catch(() => {});
     if (estado?.sin_ver) refrescar();
   }
@@ -479,6 +517,29 @@ $('#f-desc').addEventListener('change', () => {
   const id = fichaId;
   ejecutar(() => rpc('code_task_editar', { p_id: id, p_descripcion: $('#f-desc').value }), true);
 });
+// Opciones del selector de asignado: Nadie + miembros (y el asignado actual aunque ya no sea miembro).
+function llenarAsignados(actual) {
+  const lista = [...miembros].sort((a, b) => nombreDe(a.email).localeCompare(nombreDe(b.email)));
+  const opciones = [['', 'Nadie'], ...lista.map((m) => [m.email.toLowerCase(), nombreDe(m.email)])];
+  if (actual && !opciones.some(([v]) => v === actual)) opciones.push([actual, nombreDe(actual)]);
+  $('#f-asignado').replaceChildren(
+    ...opciones.map(([v, texto]) => {
+      const o = crear('option', null, v === yo ? `${texto} (yo)` : texto);
+      o.value = v;
+      return o;
+    }),
+  );
+}
+
+$('#f-tipo').addEventListener('change', () => {
+  const id = fichaId;
+  ejecutar(() => rpc('code_task_editar', { p_id: id, p_tipo: $('#f-tipo').value }), true);
+});
+$('#f-asignado').addEventListener('change', () => {
+  const id = fichaId;
+  ejecutar(() => rpc('code_task_asignar', { p_id: id, p_asignado: $('#f-asignado').value || null }), true);
+});
+
 $('#f-columna').addEventListener('change', () => {
   const id = fichaId;
   ejecutar(() => rpc('code_task_mover', { p_id: id, p_columna: $('#f-columna').value, p_antes_de: null }), true);
@@ -580,6 +641,7 @@ try {
   supabase = sesion.supabase;
   supabaseUrl = sesion.SUPABASE_URL;
   yo = (email ?? '').toLowerCase();
+  miembros = await q(supabase.from('miembros').select('email, nombre'));
 
   armarTablero();
   supabase.channel('code-tasks').on('broadcast', { event: 'cambio' }, refrescar).subscribe();
