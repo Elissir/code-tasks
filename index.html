@@ -58,8 +58,8 @@
         <button type="button" id="f-cerrar" class="icono" title="Cerrar (Esc)" aria-label="Cerrar">✕</button>
       </div>
 
-      <input id="f-titulo" class="f-titulo" maxlength="200" aria-label="Título">
-      <p id="f-meta" class="meta"></p>
+      <input id="f-titulo" class="f-titulo" maxlength="200" placeholder="Título" aria-label="Título">
+      <p id="f-meta" class="meta solo-tarea"></p>
       <textarea id="f-desc" class="f-desc" rows="4" placeholder="Descripción: qué hay que hacer, qué se decidió…" aria-label="Descripción"></textarea>
 
       <section class="bloque">
@@ -70,7 +70,7 @@
         <div id="f-fotos" class="fotos"></div>
       </section>
 
-      <section class="bloque">
+      <section class="bloque solo-tarea">
         <h3>Comentarios</h3>
         <div id="f-comentarios" class="comentarios"></div>
         <div id="f-redactar" class="redactar">
@@ -86,8 +86,9 @@
       <p id="f-aviso" class="aviso" hidden></p>
 
       <div class="ficha-pie">
-        <button type="button" id="f-archivar" class="extra">🗄 Archivar</button>
-        <button type="button" id="f-restaurar" class="extra" hidden>↩ Restaurar</button>
+        <button type="button" id="f-archivar" class="extra solo-tarea">🗄 Archivar</button>
+        <button type="button" id="f-restaurar" class="extra solo-tarea" hidden>↩ Restaurar</button>
+        <button type="button" id="f-crear" class="primario solo-borrador" title="Enter en el título también la crea">Crear</button>
       </div>
     </div>
   </dialog>

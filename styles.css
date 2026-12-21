@@ -200,30 +200,17 @@ h1 { margin: 0; font-size: 20px; }
 .avatar.nadie { color: var(--suave); }.tarjeta.elegida { cursor: grabbing; border-color: var(--acento); }
 .tarjeta.fantasma { opacity: .35; }
 
-.nueva { display: flex; gap: 4px; }
-.tipo-nueva {
-  flex: none;
-  width: 34px;
-  border: 1px dashed var(--borde);
-  border-radius: var(--radio);
-  background: transparent;
-  cursor: pointer;
-  filter: grayscale(1);
-  opacity: .6;
-}
-.tipo-nueva:hover { opacity: 1; }
-.tipo-nueva[aria-pressed="true"] { filter: none; opacity: 1; border-style: solid; border-color: #dc2626; background: rgb(220 38 38 / .12); }
-.nueva.bug input { border-color: #dc2626; }
-.nueva input {
-  flex: 1;
-  min-width: 0;
+.nueva {
   width: 100%;
   padding: 8px 10px;
   border: 1px dashed var(--borde);
   border-radius: var(--radio);
   background: transparent;
+  color: var(--suave);
+  text-align: left;
+  cursor: pointer;
 }
-.nueva input:focus { outline: 2px solid var(--acento); outline-offset: -1px; border-style: solid; background: var(--panel); }
+.nueva:hover { border-style: solid; border-color: var(--acento); color: var(--texto); background: var(--panel); }
 
 /* ---------- Archivo ---------- */
 .archivo { max-width: 760px; margin: 0 auto; padding: 16px 20px 40px; }
@@ -367,3 +354,6 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .persona-lista li { padding: 6px 8px; border-radius: 6px; cursor: pointer; }
 .persona-lista li:hover, .persona-lista li:focus { background: var(--hover); outline: none; }
 .persona-lista li[aria-selected="true"] { font-weight: 600; }
+/* Ficha de tarea nueva (borrador): sin comentarios ni archivar; con botón Crear. */
+#ficha:not(.borrador) .solo-borrador, #ficha.borrador .solo-tarea { display: none; }
+.f-titulo::placeholder { color: var(--suave); font-weight: 600; }

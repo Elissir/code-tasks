@@ -132,42 +132,11 @@ function armarTablero() {
       if (li) abrirFicha(li.dataset.id);
     });
 
-    const form = crear('form', 'nueva');
-    const input = crear('input');
-    input.placeholder = '+ Nueva tarea';
-    input.maxLength = 200;
-    input.setAttribute('aria-label', `Nueva tarea en ${c.nombre}`);
-    // Botón 🐞: la próxima que se cree en esta columna sale como bug.
-    const esBug = crear('button', 'tipo-nueva', '🐞');
-    esBug.type = 'button';
-    esBug.setAttribute('aria-pressed', 'false');
-    const pintarBug = () => {
-      const bug = esBug.getAttribute('aria-pressed') === 'true';
-      esBug.title = bug ? 'Se va a crear como bug (toca para que sea task)' : 'Crear como bug';
-      input.placeholder = bug ? '+ Nuevo bug' : '+ Nueva tarea';
-      form.classList.toggle('bug', bug);
-    };
-    esBug.addEventListener('click', () => {
-      esBug.setAttribute('aria-pressed', String(esBug.getAttribute('aria-pressed') !== 'true'));
-      pintarBug();
-      input.focus();
-    });
-    pintarBug();
-    form.append(input, esBug);
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const titulo = input.value.trim();
-      if (!titulo) return;
-      input.value = '';
-      const tipo = esBug.getAttribute('aria-pressed') === 'true' ? 'bug' : 'task';
-      // Recién creada, se abre la ficha para completarla (descripción, asignado…).
-      let nueva = null;
-      ejecutar(async () => {
-        nueva = await rpc('code_task_crear', { p_titulo: titulo, p_columna: c.id, p_tipo: tipo });
-      }).then(() => nueva?.id && abrirFicha(nueva.id));
-    });
-
-    sec.append(cabeza, ol, form);
+    // Abre la ficha vacía (modo borrador) con esta columna elegida.
+    const nueva = crear('button', 'nueva', '+ Nueva tarea');
+    nueva.type = 'button';
+    nueva.addEventListener('click', () => abrirNueva(c.id));
+    sec.append(cabeza, ol, nueva);
     $('#tablero').append(sec);
 
     Sortable.create(ol, {
@@ -356,6 +325,21 @@ $('#visor').addEventListener('click', () => $('#visor').close());
 const archivosDe = (lista) => [...(lista ?? [])].filter((f) => f.type.startsWith('image/'));
 
 async function agregarFotos(files) {
+  if (borrador && files.length) {
+    // Tarea nueva: se suben ya y se guardan al crearla.
+    avisarFicha(files.length === 1 ? 'Subiendo la foto…' : `Subiendo ${files.length} fotos…`);
+    try {
+      for (const f of files) {
+        const n = await subirImagen(f);
+        if (!borrador.imagenes.some((i) => i.src === n.src)) borrador.imagenes.push(n);
+      }
+      await dibujarFotos($('#f-fotos'), borrador.imagenes, quitarFoto);
+      avisarFicha('');
+    } catch (e) {
+      avisarFicha(e.message);
+    }
+    return;
+  }
   const id = fichaId;
   if (!id || !files.length) return;
   avisarFicha(files.length === 1 ? 'Subiendo la foto…' : `Subiendo ${files.length} fotos…`);
@@ -369,6 +353,11 @@ async function agregarFotos(files) {
 }
 
 async function quitarFoto(src) {
+  if (borrador) {
+    borrador.imagenes = borrador.imagenes.filter((i) => i.src !== src);
+    await dibujarFotos($('#f-fotos'), borrador.imagenes, quitarFoto);
+    return;
+  }
   const id = fichaId;
   if (!id || !confirm('¿Quitar esta foto de la tarea?')) return;
   await ejecutar(async () => {
@@ -381,8 +370,64 @@ async function quitarFoto(src) {
 const ficha = $('#ficha');
 let adjuntos = []; // fotos esperando para el próximo comentario
 const vistosPedidos = new Set(); // "<id>|<último cambio>" ya marcados como vistos
+let borrador = null; // { imagenes } mientras se arma una tarea nueva (todavía no existe en la base)
+
+// Ficha vacía para una tarea nueva: no se guarda nada hasta "Crear".
+function abrirNueva(columna) {
+  fichaId = null;
+  borrador = { imagenes: [] };
+  ficha.classList.add('borrador');
+  avisarFicha('');
+  $('#f-titulo').value = '';
+  $('#f-desc').value = '';
+  $('#f-columna').value = columna;
+  $('#f-columna').disabled = false;
+  $('#f-tipo').value = 'task';
+  pintarAsignado(null);
+  $('#f-fotos').replaceChildren();
+  if (!ficha.open) ficha.showModal();
+  ajustarAltura($('#f-desc'));
+  $('#f-titulo').focus();
+}
+
+async function crearBorrador() {
+  if (!borrador) return;
+  const titulo = $('#f-titulo').value.trim();
+  if (!titulo) {
+    avisarFicha('Falta el título.');
+    $('#f-titulo').focus();
+    return;
+  }
+  $('#f-crear').disabled = true;
+  let nueva = null;
+  await ejecutar(async () => {
+    nueva = await rpc('code_task_crear', {
+      p_titulo: titulo,
+      p_columna: $('#f-columna').value,
+      p_descripcion: $('#f-desc').value,
+      p_tipo: $('#f-tipo').value,
+      p_asignado: asignadoActual,
+      p_imagenes: borrador.imagenes,
+    });
+  }, true);
+  $('#f-crear').disabled = false;
+  if (nueva?.id) {
+    borrador = null;
+    ficha.close();
+  }
+}
+$('#f-crear').addEventListener('click', crearBorrador);
+
+// Cerrar (✕, Esc o clic afuera): si es una tarea nueva con algo escrito, pregunta antes de descartarla.
+function quiereCerrar() {
+  const conAlgo = borrador && ($('#f-titulo').value.trim() || $('#f-desc').value.trim() || borrador.imagenes.length);
+  if (conAlgo && !confirm('¿Descartar la tarea nueva?')) return;
+  ficha.close();
+}
 
 async function abrirFicha(id) {
+  borrador = null;
+  ficha.classList.remove('borrador');
   if (fichaId !== id) {
     $('#f-comentario').value = '';
     ajustarAltura($('#f-comentario'));
@@ -417,12 +462,18 @@ function cerrarFicha() {
 }
 ficha.addEventListener('close', () => {
   fichaId = null;
+  borrador = null;
+  ficha.classList.remove('borrador');
   refrescar();
 });
-ficha.addEventListener('click', (e) => {
-  if (e.target === ficha) ficha.close(); // clic afuera
+ficha.addEventListener('cancel', (e) => {
+  e.preventDefault(); // Esc
+  quiereCerrar();
 });
-$('#f-cerrar').addEventListener('click', () => ficha.close());
+ficha.addEventListener('click', (e) => {
+  if (e.target === ficha) quiereCerrar(); // clic afuera
+});
+$('#f-cerrar').addEventListener('click', quiereCerrar);
 
 async function refrescarFicha() {
   const id = fichaId;
@@ -564,13 +615,23 @@ ficha.addEventListener('drop', (e) => {
   if (recibirFotos(archivosDe(e.dataTransfer?.files), e.target)) e.preventDefault();
 });
 
+// En una tarea nueva: Enter en el título o Ctrl+Enter en la descripción la crean.
+$('#f-titulo').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && borrador) { e.preventDefault(); crearBorrador(); }
+});
+$('#f-desc').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && borrador) { e.preventDefault(); crearBorrador(); }
+});
+
 $('#f-titulo').addEventListener('change', () => {
+  if (borrador) return;
   const titulo = $('#f-titulo').value.trim();
   const id = fichaId;
   if (!titulo) return refrescarFicha();
   ejecutar(() => rpc('code_task_editar', { p_id: id, p_titulo: titulo }), true);
 });
 $('#f-desc').addEventListener('change', () => {
+  if (borrador) return;
   const id = fichaId;
   ejecutar(() => rpc('code_task_editar', { p_id: id, p_descripcion: $('#f-desc').value }), true);
 });
@@ -578,6 +639,7 @@ $('#f-desc').addEventListener('input', () => ajustarAltura($('#f-desc')));
 $('#f-comentario').addEventListener('input', () => ajustarAltura($('#f-comentario')));
 
 $('#f-tipo').addEventListener('change', () => {
+  if (borrador) return;
   const id = fichaId;
   ejecutar(() => rpc('code_task_editar', { p_id: id, p_tipo: $('#f-tipo').value }), true);
 });
@@ -620,6 +682,7 @@ function abrirPicker() {
         if (email === asignadoActual) return;
         const id = fichaId;
         pintarAsignado(email);
+        if (borrador) return; // se guarda al crear
         ejecutar(() => rpc('code_task_asignar', { p_id: id, p_asignado: email }), true);
       };
       li.addEventListener('click', elegir);
@@ -652,6 +715,7 @@ document.addEventListener('click', (e) => {
 ficha.addEventListener('close', cerrarPicker);
 
 $('#f-columna').addEventListener('change', () => {
+  if (borrador) return;
   const id = fichaId;
   ejecutar(() => rpc('code_task_mover', { p_id: id, p_columna: $('#f-columna').value, p_antes_de: null }), true);
 });
