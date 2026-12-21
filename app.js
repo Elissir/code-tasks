@@ -229,6 +229,7 @@ function mostrarSinVer() {
   document.title = n ? `(${n}) ${TITULO}` : TITULO;
   $('#favicon').href = n ? 'favicon-aviso.png' : 'favicon.png';
   $('#pendientes').hidden = !n;
+  $('#btn-visto').hidden = !n;
   $('#pendientes').textContent = n === 1 ? '● 1 tarea con cambios' : `● ${n} tareas con cambios`;
   if ('setAppBadge' in navigator) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
   navigator.serviceWorker?.ready
@@ -257,6 +258,10 @@ async function cargarArchivo() {
     }),
   );
 }
+
+// Marca todas como vistas para mí: sin puntos rojos, sin número en el ícono y sin notificaciones
+// pendientes (mostrarSinVer le pasa la lista vacía al service worker, que las cierra).
+$('#btn-visto').addEventListener('click', () => ejecutar(() => rpc('code_task_visto_todas')));
 
 $('#btn-archivo').addEventListener('click', async () => {
   const ver = $('#archivo').hidden;
