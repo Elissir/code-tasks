@@ -2,8 +2,8 @@
 
 Tablero de tareas de código del equipo de Bros Fight Fire: <https://bff.elissirgames.com/code-tasks/> (login con Google, como el roadmap).
 
-- Cuatro columnas: **To Do**, **Doing**, **To Review** y **Done**. Se arrastra para ordenar (arriba = más importante) y entre columnas para cambiar el estado.
-- Cada tarea es **task** o **bug** (🐞) y puede tener a alguien **asignado** (se ve en la tarjeta con sus iniciales). El botón 🐞 al lado de "+ Nueva tarea" la crea directamente como bug.
+- Cuatro columnas: **To Do**, **Doing**, **To Review** y **Done**. Se arrastra para ordenar (arriba = más importante; en To Do se ve el número de prioridad) y entre columnas para cambiar el estado. Al crear una tarea se abre su ficha.
+- Cada tarea es **task** o **bug** (🐞) y puede tener a alguien **asignado** (se ve en la tarjeta con su foto de Google). El botón 🐞 al lado de "+ Nueva tarea" la crea directamente como bug.
 - Cada tarea tiene una ficha con descripción, **fotos** (subir, pegar con Ctrl+V o arrastrar) y **comentarios** (también con fotos).
 - **Archivar** la saca del tablero sin borrarla; desde "Archivadas" se puede restaurar.
 - **Sin ver:** una tarjeta con punto rojo cambió (nueva, de columna, editada, con fotos o comentarios nuevos) desde la última vez que *tú* la abriste. Se guarda en el servidor: sigue marcada aunque cierres la app, hasta que abras esa tarea.

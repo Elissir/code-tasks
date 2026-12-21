@@ -25,11 +25,39 @@ function crear(tag, clase, texto) {
   return e;
 }
 const corto = (quien) => (quien ?? '').split('@')[0];
-let miembros = []; // [{ email, nombre }] para el selector de asignado
-// Nombre para mostrar: el de miembros si lo tiene, si no lo que va antes de la @.
-const nombreDe = (email) =>
-  miembros.find((m) => m.email.toLowerCase() === (email ?? '').toLowerCase())?.nombre?.trim() || corto(email);
+// Miembros con nombre y foto de Google (code_tasks_personas): [{ email, nombre, avatar }].
+let personas = [];
+const personaDe = (email) => personas.find((p) => p.email === (email ?? '').toLowerCase());
+// Nombre para mostrar; si no es miembro (p. ej. "Claude"), lo que va antes de la @.
+const nombreDe = (email) => personaDe(email)?.nombre || corto(email);
+const primerNombre = (email) => nombreDe(email).split(/\s+/)[0];
 const iniciales = (nombre) => nombre.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
+
+// Foto de la persona (o sus iniciales si no hay o no carga).
+function avatar(email) {
+  const nombre = nombreDe(email);
+  const caja = crear('span', `avatar${(email ?? '').toLowerCase() === yo ? ' yo' : ''}`);
+  caja.title = nombre;
+  const url = personaDe(email)?.avatar;
+  if (url) {
+    const img = crear('img');
+    img.alt = '';
+    img.referrerPolicy = 'no-referrer'; // las fotos de Google fallan con referrer
+    img.src = url;
+    img.addEventListener('error', () => img.replaceWith(iniciales(nombre)));
+    caja.append(img);
+  } else {
+    caja.textContent = iniciales(nombre);
+  }
+  return caja;
+}
+
+// Los textarea crecen con el texto (descripciones largas sin scroll interno).
+function ajustarAltura(el) {
+  if (!el.offsetParent) { el.style.height = ''; return; } // oculto: no se puede medir
+  el.style.height = 'auto';
+  el.style.height = `${el.scrollHeight + 2}px`;
+}
 const fecha = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 let supabase = null;
@@ -132,7 +160,11 @@ function armarTablero() {
       if (!titulo) return;
       input.value = '';
       const tipo = esBug.getAttribute('aria-pressed') === 'true' ? 'bug' : 'task';
-      ejecutar(() => rpc('code_task_crear', { p_titulo: titulo, p_columna: c.id, p_tipo: tipo }));
+      // Recién creada, se abre la ficha para completarla (descripción, asignado…).
+      let nueva = null;
+      ejecutar(async () => {
+        nueva = await rpc('code_task_crear', { p_titulo: titulo, p_columna: c.id, p_tipo: tipo });
+      }).then(() => nueva?.id && abrirFicha(nueva.id));
     });
 
     sec.append(cabeza, ol, form);
@@ -169,25 +201,38 @@ function tarjeta(t) {
   li.dataset.id = t.id;
   if (t.sin_ver) {
     const punto = crear('span', 'punto');
-    punto.title = `Cambió desde que la viste (${corto(t.ultimo_cambio_por)})`;
+    punto.title = `Cambió desde que la viste (${nombreDe(t.ultimo_cambio_por)})`;
     li.append(punto);
   }
-  if (t.tipo === 'bug') li.append(crear('span', 'etiqueta-bug', '🐞 Bug'));
-  li.append(crear('span', 't', t.titulo));
+  // Arriba: puesto en la columna (solo se ve en To Do, ver numerar) y tipo.
+  const cabeza = crear('span', 'tarjeta-cabeza');
+  const numero = crear('span', 'numero');
+  numero.title = 'Prioridad: el orden de la columna';
+  cabeza.append(numero, t.tipo === 'bug' ? crear('span', 'etiqueta bug', '🐞 Bug') : crear('span', 'etiqueta task', 'Task'));
+  li.append(cabeza, crear('span', 't', t.titulo));
   const pie = crear('span', 'pie');
   const partes = [];
   if (t.n_imagenes) partes.push(`📷 ${t.n_imagenes}`);
   if (t.n_comentarios) partes.push(`💬 ${t.n_comentarios}`);
   pie.append(crear('span', 'meta', partes.join(' · ')));
   if (t.asignado) {
-    const nombre = nombreDe(t.asignado);
-    const chip = crear('span', `asignado${t.asignado.toLowerCase() === yo ? ' yo' : ''}`);
-    chip.title = `Asignada a ${nombre}`;
-    chip.append(crear('span', 'inicial', iniciales(nombre)), crear('span', null, nombre));
+    const chip = crear('span', 'asignado');
+    chip.title = `Asignada a ${nombreDe(t.asignado)}`;
+    chip.append(avatar(t.asignado), crear('span', 'nombre', primerNombre(t.asignado)));
     pie.append(chip);
   }
   li.append(pie);
   return li;
+}
+
+// Número de prioridad en To Do (1 = la más importante). Se recalcula al arrastrar.
+function numerar() {
+  document.querySelectorAll('ol.tarjetas').forEach((ol) => {
+    [...ol.children].forEach((li, i) => {
+      const n = li.querySelector('.numero');
+      if (n) n.textContent = ol.dataset.col === 'todo' ? String(i + 1) : '';
+    });
+  });
 }
 
 async function cargarTablero() {
@@ -205,6 +250,7 @@ function contarColumnas() {
   document.querySelectorAll('ol.tarjetas').forEach((ol) => {
     ol.closest('.columna').querySelector('.cuenta').textContent = ol.children.length || '';
   });
+  numerar();
 }
 
 // Título "(n)", punto en el ícono de la pestaña, contador del ícono de la app y aviso arriba.
@@ -339,9 +385,21 @@ const vistosPedidos = new Set(); // "<id>|<último cambio>" ya marcados como vis
 async function abrirFicha(id) {
   if (fichaId !== id) {
     $('#f-comentario').value = '';
+    ajustarAltura($('#f-comentario'));
     adjuntos = [];
     dibujarAdjuntos();
     avisarFicha('');
+    // Lo que ya se sabe por el tablero se muestra al instante (sin valores de la ficha anterior);
+    // descripción, fotos y comentarios llegan con refrescarFicha.
+    const t = tareas.find((x) => x.id === id);
+    $('#f-titulo').value = t?.titulo ?? '';
+    $('#f-desc').value = '';
+    $('#f-columna').value = t?.columna ?? 'todo';
+    $('#f-tipo').value = t?.tipo ?? 'task';
+    pintarAsignado(t?.asignado ?? null);
+    $('#f-meta').textContent = '';
+    $('#f-fotos').replaceChildren();
+    $('#f-comentarios').replaceChildren();
   }
   fichaId = id;
   if (!ficha.open) ficha.showModal();
@@ -380,13 +438,13 @@ async function refrescarFicha() {
   }
   if (document.activeElement !== $('#f-titulo')) $('#f-titulo').value = t.titulo;
   if (document.activeElement !== $('#f-desc')) $('#f-desc').value = t.descripcion;
+  ajustarAltura($('#f-desc'));
   $('#f-columna').value = t.columna;
   $('#f-columna').disabled = !!t.archivada;
   $('#f-tipo').value = t.tipo;
-  llenarAsignados(t.asignado);
-  $('#f-asignado').value = t.asignado ?? '';
+  pintarAsignado(t.asignado);
   $('#f-meta').textContent =
-    `Creada por ${corto(t.creado_por)} · ${fecha(t.creado)}` + (t.archivada ? ` · Archivada ${fecha(t.archivada)}` : '');
+    `Creada por ${nombreDe(t.creado_por)} · ${fecha(t.creado)}` + (t.archivada ? ` · Archivada ${fecha(t.archivada)}` : '');
   $('#f-archivar').hidden = !!t.archivada;
   $('#f-restaurar').hidden = !t.archivada;
   await dibujarFotos($('#f-fotos'), t.imagenes, quitarFoto);
@@ -408,7 +466,7 @@ async function dibujarComentarios(lista) {
   for (const c of lista) {
     const art = crear('article', 'comentario');
     const cabeza = crear('header');
-    cabeza.append(crear('strong', null, corto(c.autor)), crear('time', null, fecha(c.creado)));
+    cabeza.append(avatar(c.autor), crear('strong', null, nombreDe(c.autor)), crear('time', null, fecha(c.creado)));
     if (c.autor?.toLowerCase() === yo) {
       const borrar = crear('button', 'link chico', 'Borrar');
       borrar.type = 'button';
@@ -429,7 +487,6 @@ async function dibujarComentarios(lista) {
     nodos.push(art);
   }
   $('#f-comentarios').replaceChildren(...nodos);
-  $('#f-sin-comentarios').hidden = lista.length > 0;
 }
 
 function dibujarAdjuntos() {
@@ -517,28 +574,82 @@ $('#f-desc').addEventListener('change', () => {
   const id = fichaId;
   ejecutar(() => rpc('code_task_editar', { p_id: id, p_descripcion: $('#f-desc').value }), true);
 });
-// Opciones del selector de asignado: Nadie + miembros (y el asignado actual aunque ya no sea miembro).
-function llenarAsignados(actual) {
-  const lista = [...miembros].sort((a, b) => nombreDe(a.email).localeCompare(nombreDe(b.email)));
-  const opciones = [['', 'Nadie'], ...lista.map((m) => [m.email.toLowerCase(), nombreDe(m.email)])];
-  if (actual && !opciones.some(([v]) => v === actual)) opciones.push([actual, nombreDe(actual)]);
-  $('#f-asignado').replaceChildren(
-    ...opciones.map(([v, texto]) => {
-      const o = crear('option', null, v === yo ? `${texto} (yo)` : texto);
-      o.value = v;
-      return o;
-    }),
-  );
-}
+$('#f-desc').addEventListener('input', () => ajustarAltura($('#f-desc')));
+$('#f-comentario').addEventListener('input', () => ajustarAltura($('#f-comentario')));
 
 $('#f-tipo').addEventListener('change', () => {
   const id = fichaId;
   ejecutar(() => rpc('code_task_editar', { p_id: id, p_tipo: $('#f-tipo').value }), true);
 });
-$('#f-asignado').addEventListener('change', () => {
-  const id = fichaId;
-  ejecutar(() => rpc('code_task_asignar', { p_id: id, p_asignado: $('#f-asignado').value || null }), true);
+
+// ---------- Selector de asignado (con fotos: un <select> no puede mostrarlas) ----------
+const picker = $('#f-asignado');
+const pickerBoton = crear('button', 'persona-boton');
+pickerBoton.type = 'button';
+pickerBoton.setAttribute('aria-haspopup', 'listbox');
+const pickerLista = crear('ul', 'persona-lista');
+pickerLista.setAttribute('role', 'listbox');
+pickerLista.hidden = true;
+picker.append(pickerBoton, pickerLista);
+let asignadoActual = null;
+
+function filaPersona(email) {
+  const fila = crear('span', 'persona');
+  if (email) fila.append(avatar(email), crear('span', null, email === yo ? `${nombreDe(email)} (yo)` : nombreDe(email)));
+  else fila.append(crear('span', 'avatar nadie', '–'), crear('span', null, 'Nadie'));
+  return fila;
+}
+
+function pintarAsignado(email) {
+  asignadoActual = email ?? null;
+  pickerBoton.replaceChildren(filaPersona(asignadoActual), crear('span', 'flecha', '▾'));
+}
+
+function abrirPicker() {
+  const emails = [null, ...personas.map((p) => p.email)];
+  if (asignadoActual && !emails.includes(asignadoActual)) emails.push(asignadoActual);
+  pickerLista.replaceChildren(
+    ...emails.map((email) => {
+      const li = crear('li');
+      li.setAttribute('role', 'option');
+      li.setAttribute('aria-selected', String(email === asignadoActual));
+      li.tabIndex = 0;
+      li.append(filaPersona(email));
+      const elegir = () => {
+        cerrarPicker();
+        if (email === asignadoActual) return;
+        const id = fichaId;
+        pintarAsignado(email);
+        ejecutar(() => rpc('code_task_asignar', { p_id: id, p_asignado: email }), true);
+      };
+      li.addEventListener('click', elegir);
+      li.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); elegir(); }
+        if (e.key === 'ArrowDown') { e.preventDefault(); li.nextElementSibling?.focus(); }
+        if (e.key === 'ArrowUp') { e.preventDefault(); (li.previousElementSibling ?? pickerBoton).focus(); }
+      });
+      return li;
+    }),
+  );
+  pickerLista.hidden = false;
+  (pickerLista.querySelector('[aria-selected="true"]') ?? pickerLista.firstElementChild)?.focus();
+}
+function cerrarPicker() {
+  pickerLista.hidden = true;
+}
+pickerBoton.addEventListener('click', () => (pickerLista.hidden ? abrirPicker() : cerrarPicker()));
+picker.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !pickerLista.hidden) {
+    e.preventDefault(); // cierra la lista, no la ficha
+    e.stopPropagation();
+    cerrarPicker();
+    pickerBoton.focus();
+  }
 });
+document.addEventListener('click', (e) => {
+  if (!picker.contains(e.target)) cerrarPicker();
+});
+ficha.addEventListener('close', cerrarPicker);
 
 $('#f-columna').addEventListener('change', () => {
   const id = fichaId;
@@ -641,7 +752,7 @@ try {
   supabase = sesion.supabase;
   supabaseUrl = sesion.SUPABASE_URL;
   yo = (email ?? '').toLowerCase();
-  miembros = await q(supabase.from('miembros').select('email, nombre'));
+  personas = await rpc('code_tasks_personas');
 
   armarTablero();
   supabase.channel('code-tasks').on('broadcast', { event: 'cambio' }, refrescar).subscribe();
