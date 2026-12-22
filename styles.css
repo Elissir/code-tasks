@@ -168,16 +168,18 @@ h1 { margin: 0; font-size: 20px; }
 }
 .pie { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 0; }
 .pie .meta:empty { display: none; }
-.asignado {
+.gente { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; min-width: 0; }
+.gente:empty { display: none; }
+.asignado, .reviewer {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-left: auto;
-  max-width: 60%;
+  min-width: 0;
   color: var(--suave);
   font-size: 12px;
   white-space: nowrap;
 }
+.reviewer { flex: none; }
 .asignado .nombre { overflow: hidden; text-overflow: ellipsis; }
 
 /* Foto de la persona (o iniciales). */
@@ -320,7 +322,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .f-desc { min-height: 96px; line-height: 1.5; overflow: hidden; resize: none; }
 .redactar textarea { overflow: hidden; resize: none; }
 
-/* Selector de asignado con fotos. */
+/* Selectores de asignado y reviewer, con fotos. */
 .persona-picker { position: relative; color: var(--texto); }
 .persona-boton {
   display: inline-flex;

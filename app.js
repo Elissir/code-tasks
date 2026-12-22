@@ -184,12 +184,20 @@ function tarjeta(t) {
   if (t.n_imagenes) partes.push(`📷 ${t.n_imagenes}`);
   if (t.n_comentarios) partes.push(`💬 ${t.n_comentarios}`);
   pie.append(crear('span', 'meta', partes.join(' · ')));
+  const gente = crear('span', 'gente');
   if (t.asignado) {
     const chip = crear('span', 'asignado');
-    chip.title = `Asignada a ${nombreDe(t.asignado)}`;
     chip.append(avatar(t.asignado), crear('span', 'nombre', primerNombre(t.asignado)));
-    pie.append(chip);
+    chip.title = chip.firstChild.title = `Asignada a ${nombreDe(t.asignado)}`;
+    gente.append(chip);
   }
+  if (t.reviewer) {
+    const chip = crear('span', 'reviewer', '👁');
+    chip.append(avatar(t.reviewer));
+    chip.title = chip.lastChild.title = `Reviewer: ${nombreDe(t.reviewer)}`;
+    gente.append(chip);
+  }
+  pie.append(gente);
   li.append(pie);
   return li;
 }
@@ -388,7 +396,8 @@ function abrirNueva(columna) {
   $('#f-columna').value = columna;
   $('#f-columna').disabled = false;
   $('#f-tipo').value = 'task';
-  pintarAsignado(null);
+  selAsignado.pintar(null);
+  selReviewer.pintar(null);
   $('#f-fotos').replaceChildren();
   if (!ficha.open) ficha.showModal();
   ajustarAltura($('#f-desc'));
@@ -411,7 +420,8 @@ async function crearBorrador() {
       p_columna: $('#f-columna').value,
       p_descripcion: $('#f-desc').value,
       p_tipo: $('#f-tipo').value,
-      p_asignado: asignadoActual,
+      p_asignado: selAsignado.valor(),
+      p_reviewer: selReviewer.valor(),
       p_imagenes: borrador.imagenes,
     });
   }, true);
@@ -446,7 +456,8 @@ async function abrirFicha(id) {
     $('#f-desc').value = '';
     $('#f-columna').value = t?.columna ?? 'todo';
     $('#f-tipo').value = t?.tipo ?? 'task';
-    pintarAsignado(t?.asignado ?? null);
+    selAsignado.pintar(t?.asignado);
+    selReviewer.pintar(t?.reviewer);
     $('#f-meta').textContent = '';
     $('#f-fotos').replaceChildren();
     $('#f-comentarios').replaceChildren();
@@ -498,7 +509,8 @@ async function refrescarFicha() {
   $('#f-columna').value = t.columna;
   $('#f-columna').disabled = !!t.archivada;
   $('#f-tipo').value = t.tipo;
-  pintarAsignado(t.asignado);
+  selAsignado.pintar(t.asignado);
+  selReviewer.pintar(t.reviewer);
   $('#f-meta').textContent =
     `Creada por ${nombreDe(t.creado_por)} · ${fecha(t.creado)}` + (t.archivada ? ` · Archivada ${fecha(t.archivada)}` : '');
   $('#f-archivar').hidden = !!t.archivada;
@@ -649,17 +661,7 @@ $('#f-tipo').addEventListener('change', () => {
   ejecutar(() => rpc('code_task_editar', { p_id: id, p_tipo: $('#f-tipo').value }), true);
 });
 
-// ---------- Selector de asignado (con fotos: un <select> no puede mostrarlas) ----------
-const picker = $('#f-asignado');
-const pickerBoton = crear('button', 'persona-boton');
-pickerBoton.type = 'button';
-pickerBoton.setAttribute('aria-haspopup', 'listbox');
-const pickerLista = crear('ul', 'persona-lista');
-pickerLista.setAttribute('role', 'listbox');
-pickerLista.hidden = true;
-picker.append(pickerBoton, pickerLista);
-let asignadoActual = null;
-
+// ---------- Selectores de persona: asignado y reviewer (con fotos: un <select> no puede mostrarlas) ----------
 function filaPersona(email) {
   const fila = crear('span', 'persona');
   if (email) fila.append(avatar(email), crear('span', null, email === yo ? `${nombreDe(email)} (yo)` : nombreDe(email)));
@@ -667,57 +669,75 @@ function filaPersona(email) {
   return fila;
 }
 
-function pintarAsignado(email) {
-  asignadoActual = email ?? null;
-  pickerBoton.replaceChildren(filaPersona(asignadoActual), crear('span', 'flecha', '▾'));
+// guardar(id, email): se llama al elegir en una tarea existente; en una nueva se guarda al crear.
+function selectorPersona(caja, etiqueta, guardar) {
+  let actual = null;
+  const boton = crear('button', 'persona-boton');
+  boton.type = 'button';
+  boton.setAttribute('aria-haspopup', 'listbox');
+  const lista = crear('ul', 'persona-lista');
+  lista.setAttribute('role', 'listbox');
+  lista.setAttribute('aria-label', etiqueta);
+  lista.hidden = true;
+  caja.append(boton, lista);
+
+  const cerrar = () => (lista.hidden = true);
+  function pintar(email) {
+    actual = email ?? null;
+    boton.setAttribute('aria-label', `${etiqueta}: ${actual ? nombreDe(actual) : 'Nadie'}`);
+    boton.replaceChildren(filaPersona(actual), crear('span', 'flecha', '▾'));
+  }
+  function abrir() {
+    const emails = [null, ...personas.map((p) => p.email)];
+    if (actual && !emails.includes(actual)) emails.push(actual); // ya no es miembro
+    lista.replaceChildren(
+      ...emails.map((email) => {
+        const li = crear('li');
+        li.setAttribute('role', 'option');
+        li.setAttribute('aria-selected', String(email === actual));
+        li.tabIndex = 0;
+        li.append(filaPersona(email));
+        const elegir = () => {
+          cerrar();
+          if (email === actual) return;
+          const id = fichaId;
+          pintar(email);
+          if (borrador) return;
+          ejecutar(() => guardar(id, email), true);
+        };
+        li.addEventListener('click', elegir);
+        li.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); elegir(); }
+          if (e.key === 'ArrowDown') { e.preventDefault(); li.nextElementSibling?.focus(); }
+          if (e.key === 'ArrowUp') { e.preventDefault(); (li.previousElementSibling ?? boton).focus(); }
+        });
+        return li;
+      }),
+    );
+    lista.hidden = false;
+    (lista.querySelector('[aria-selected="true"]') ?? lista.firstElementChild)?.focus();
+  }
+
+  boton.addEventListener('click', () => (lista.hidden ? abrir() : cerrar()));
+  caja.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !lista.hidden) {
+      e.preventDefault(); // cierra la lista, no la ficha
+      e.stopPropagation();
+      cerrar();
+      boton.focus();
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (!caja.contains(e.target)) cerrar();
+  });
+  ficha.addEventListener('close', cerrar);
+  return { pintar, valor: () => actual };
 }
 
-function abrirPicker() {
-  const emails = [null, ...personas.map((p) => p.email)];
-  if (asignadoActual && !emails.includes(asignadoActual)) emails.push(asignadoActual);
-  pickerLista.replaceChildren(
-    ...emails.map((email) => {
-      const li = crear('li');
-      li.setAttribute('role', 'option');
-      li.setAttribute('aria-selected', String(email === asignadoActual));
-      li.tabIndex = 0;
-      li.append(filaPersona(email));
-      const elegir = () => {
-        cerrarPicker();
-        if (email === asignadoActual) return;
-        const id = fichaId;
-        pintarAsignado(email);
-        if (borrador) return; // se guarda al crear
-        ejecutar(() => rpc('code_task_asignar', { p_id: id, p_asignado: email }), true);
-      };
-      li.addEventListener('click', elegir);
-      li.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); elegir(); }
-        if (e.key === 'ArrowDown') { e.preventDefault(); li.nextElementSibling?.focus(); }
-        if (e.key === 'ArrowUp') { e.preventDefault(); (li.previousElementSibling ?? pickerBoton).focus(); }
-      });
-      return li;
-    }),
-  );
-  pickerLista.hidden = false;
-  (pickerLista.querySelector('[aria-selected="true"]') ?? pickerLista.firstElementChild)?.focus();
-}
-function cerrarPicker() {
-  pickerLista.hidden = true;
-}
-pickerBoton.addEventListener('click', () => (pickerLista.hidden ? abrirPicker() : cerrarPicker()));
-picker.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !pickerLista.hidden) {
-    e.preventDefault(); // cierra la lista, no la ficha
-    e.stopPropagation();
-    cerrarPicker();
-    pickerBoton.focus();
-  }
-});
-document.addEventListener('click', (e) => {
-  if (!picker.contains(e.target)) cerrarPicker();
-});
-ficha.addEventListener('close', cerrarPicker);
+const selAsignado = selectorPersona($('#f-asignado'), 'Asignada a',
+  (id, email) => rpc('code_task_asignar', { p_id: id, p_asignado: email }));
+const selReviewer = selectorPersona($('#f-reviewer'), 'Reviewer',
+  (id, email) => rpc('code_task_reviewer', { p_id: id, p_reviewer: email }));
 
 $('#f-columna').addEventListener('change', () => {
   if (borrador) return;
