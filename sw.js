@@ -1,7 +1,7 @@
 // Service worker de Code Tasks: recibe los avisos (Web Push) aunque la página esté cerrada,
 // muestra la notificación de Windows y pone en el ícono de la app instalada cuántas tareas
 // tienen cambios sin ver. Los avisos los manda la función code-tasks-push de Supabase cuando
-// otra persona crea, mueve o comenta una tarea.
+// otra persona cambia una tarea; si hay más de 5 cambios seguidos llega un solo resumen.
 //
 // Guarda los ids de las tareas sin ver en Cache Storage: así el número sobrevive aunque Windows
 // esconda la notificación. Cuando la página está abierta, manda la lista real ("sincronizar").
@@ -24,23 +24,33 @@ async function guardarIds(ids) {
   else await navigator.clearAppBadge();
 }
 
+// De a uno: si llegan varios avisos juntos, no se pisan al leer y guardar los ids.
+let cola = Promise.resolve();
+function enSerie(accion) {
+  const p = cola.then(accion);
+  cola = p.catch(() => {});
+  return p;
+}
+
 self.addEventListener('push', (e) => {
   const d = e.data ? e.data.json() : {};
-  e.waitUntil((async () => {
+  const tasks = d.tasks ?? (d.task ? [d.task] : []);
+  e.waitUntil(enSerie(async () => {
     const ventanas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     ventanas.forEach((c) => c.postMessage({ tipo: 'novedad', task: d.task }));
     const ids = await leerIds();
-    if (d.task) ids.add(d.task);
+    tasks.forEach((id) => ids.add(id));
     await guardarIds(ids);
     // Si el tablero está a la vista, se actualiza solo: no hace falta la notificación.
     if (ventanas.some((c) => c.visibilityState === 'visible' && c.focused)) return;
     await self.registration.showNotification(d.titulo || 'Code Tasks', {
       body: d.texto || 'Hubo un cambio en el tablero.',
       icon: 'icono-192.png',
-      tag: `code-tasks-${Date.now()}`,
-      data: { task: d.task ?? null },
+      // Un resumen nuevo reemplaza al anterior; los sueltos se muestran cada uno por su lado.
+      ...(d.resumen ? { tag: 'code-tasks-resumen', renotify: true } : { tag: `code-tasks-${crypto.randomUUID()}` }),
+      data: { task: d.task ?? null, tasks },
     });
-  })());
+  }));
 });
 
 self.addEventListener('notificationclick', (e) => {
@@ -62,11 +72,12 @@ self.addEventListener('notificationclick', (e) => {
 // las notificaciones de tareas que ya se vieron.
 self.addEventListener('message', (e) => {
   if (e.data?.tipo !== 'sincronizar') return;
-  e.waitUntil((async () => {
+  e.waitUntil(enSerie(async () => {
     const ids = new Set(e.data.ids ?? []);
     await guardarIds(ids);
     for (const n of await self.registration.getNotifications()) {
-      if (!n.data?.task || !ids.has(n.data.task)) n.close();
+      const suyas = n.data?.tasks ?? [n.data?.task];
+      if (!suyas.some((id) => ids.has(id))) n.close();
     }
-  })());
+  }));
 });
