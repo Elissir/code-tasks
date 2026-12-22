@@ -302,7 +302,12 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .comentario { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: var(--bg); border-radius: var(--radio); }
 .comentario header { display: flex; align-items: center; gap: 8px; }
 .comentario time { color: var(--suave); font-size: 12px; }
-.comentario .link { margin-left: auto; color: var(--suave); }
+.comentario .acciones { margin-left: auto; display: inline-flex; gap: 12px; }
+.comentario .link { color: var(--suave); }
+.comentario .editado { color: var(--suave); font-size: 12px; }
+.comentario.editando { outline: 1px solid var(--acento); }
+.comentario.editando textarea { background: var(--panel); }
+.redactar-pie .botones { display: inline-flex; gap: 8px; }
 .comentario .texto { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .redactar { display: flex; flex-direction: column; gap: 6px; }

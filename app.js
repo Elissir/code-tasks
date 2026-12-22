@@ -437,6 +437,7 @@ $('#f-crear').addEventListener('click', crearBorrador);
 function quiereCerrar() {
   const conAlgo = borrador && ($('#f-titulo').value.trim() || $('#f-desc').value.trim() || borrador.imagenes.length);
   if (conAlgo && !confirm('¿Descartar la tarea nueva?')) return;
+  if (edicionConCambios() && !confirm('¿Descartar los cambios del comentario?')) return;
   ficha.close();
 }
 
@@ -444,6 +445,7 @@ async function abrirFicha(id) {
   borrador = null;
   ficha.classList.remove('borrador');
   if (fichaId !== id) {
+    editando = null;
     $('#f-comentario').value = '';
     ajustarAltura($('#f-comentario'));
     adjuntos = [];
@@ -479,6 +481,7 @@ function cerrarFicha() {
 ficha.addEventListener('close', () => {
   fichaId = null;
   borrador = null;
+  editando = null;
   ficha.classList.remove('borrador');
   refrescar();
 });
@@ -529,13 +532,25 @@ async function refrescarFicha() {
   }
 }
 
+let comentariosActuales = [];
+let editando = null; // edición abierta de un comentario propio (ver editarComentario)
+
 async function dibujarComentarios(lista) {
+  comentariosActuales = lista;
   const nodos = [];
   for (const c of lista) {
     const art = crear('article', 'comentario');
     const cabeza = crear('header');
     cabeza.append(avatar(c.autor), crear('strong', null, nombreDe(c.autor)), crear('time', null, fecha(c.creado)));
+    if (c.editado) {
+      const marca = crear('span', 'editado', '(editado)');
+      marca.title = fecha(c.editado);
+      cabeza.append(marca);
+    }
     if (c.autor?.toLowerCase() === yo) {
+      const editar = crear('button', 'link chico', 'Editar');
+      editar.type = 'button';
+      editar.addEventListener('click', () => editarComentario(c));
       const borrar = crear('button', 'link chico', 'Borrar');
       borrar.type = 'button';
       borrar.addEventListener('click', () => {
@@ -543,7 +558,9 @@ async function dibujarComentarios(lista) {
           ejecutar(() => q(supabase.from('code_tasks_comentarios').delete().eq('id', c.id)), true);
         }
       });
-      cabeza.append(borrar);
+      const acciones = crear('span', 'acciones');
+      acciones.append(editar, borrar);
+      cabeza.append(acciones);
     }
     art.append(cabeza);
     if (c.texto) art.append(crear('p', 'texto', c.texto));
@@ -552,9 +569,143 @@ async function dibujarComentarios(lista) {
       await dibujarFotos(fotos, c.imagenes, null);
       art.append(fotos);
     }
-    nodos.push(art);
+    nodos.push([c.id, art]);
   }
-  $('#f-comentarios').replaceChildren(...nodos);
+  if (lista !== comentariosActuales) return; // llegó otra recarga mientras se firmaban las fotos
+
+  // Si hay uno en edición, se conserva tal cual está (con el cursor) aunque lleguen cambios de otros.
+  if (editando && !lista.some((c) => c.id === editando.id)) editando = null;
+  const area = editando?.area;
+  const cursor = area && document.activeElement === area ? [area.selectionStart, area.selectionEnd] : null;
+  $('#f-comentarios').replaceChildren(...nodos.map(([id, n]) => (id === editando?.id ? editando.nodo : n)));
+  if (cursor) {
+    area.focus({ preventScroll: true });
+    area.setSelectionRange(...cursor);
+  }
+}
+
+// ---------- Editar un comentario propio ----------
+const mismasFotos = (a, b) => a.length === b.length && a.every((f, i) => f.src && f.src === b[i].src);
+const edicionConCambios = () =>
+  !!editando && (editando.area.value.trim() !== editando.original.texto || !mismasFotos(editando.fotos, editando.original.imagenes));
+
+function cancelarEdicion() {
+  if (edicionConCambios() && !confirm('¿Descartar los cambios del comentario?')) return false;
+  editando = null;
+  avisarFicha('');
+  dibujarComentarios(comentariosActuales);
+  return true;
+}
+
+function editarComentario(c) {
+  if (editando && !cancelarEdicion()) return;
+  const nodo = crear('article', 'comentario editando redactar');
+  const cabeza = crear('header');
+  cabeza.append(avatar(c.autor), crear('strong', null, nombreDe(c.autor)), crear('time', null, fecha(c.creado)));
+
+  const area = crear('textarea');
+  area.value = c.texto;
+  area.title = 'Ctrl+Enter para guardar, Esc para cancelar. Se pueden pegar o arrastrar fotos';
+  area.setAttribute('aria-label', 'Editar comentario');
+  area.addEventListener('input', () => ajustarAltura(area));
+
+  const adjuntar = crear('label', 'extra', '📷');
+  adjuntar.title = 'Adjuntar fotos al comentario';
+  const archivo = crear('input');
+  Object.assign(archivo, { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+  archivo.addEventListener('change', () => {
+    sumarFotosEdicion(archivosDe(archivo.files));
+    archivo.value = '';
+  });
+  adjuntar.append(archivo);
+
+  const cancelar = crear('button', 'extra', 'Cancelar');
+  cancelar.type = 'button';
+  cancelar.addEventListener('click', cancelarEdicion);
+  const guardar = crear('button', 'primario', 'Guardar');
+  guardar.type = 'button';
+  guardar.addEventListener('click', guardarEdicion);
+  const botones = crear('span', 'botones');
+  botones.append(cancelar, guardar);
+  const pie = crear('div', 'redactar-pie');
+  pie.append(adjuntar, botones);
+  const cajaFotos = crear('div', 'fotos chicas');
+  nodo.append(cabeza, area, cajaFotos, pie);
+
+  nodo.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault(); // cancela la edición, no cierra la ficha
+      e.stopPropagation();
+      cancelarEdicion();
+    } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      guardarEdicion();
+    }
+  });
+
+  // fotos: las que ya tenía ({ src }) y las nuevas (File), que se suben al guardar.
+  editando = { id: c.id, original: c, nodo, area, cajaFotos, guardar, fotos: [...c.imagenes] };
+  dibujarFotosEdicion();
+  dibujarComentarios(comentariosActuales).then(() => {
+    if (editando?.nodo !== nodo) return;
+    ajustarAltura(area);
+    area.focus();
+    area.setSelectionRange(area.value.length, area.value.length);
+  });
+}
+
+function sumarFotosEdicion(files) {
+  if (!editando || !files.length) return;
+  editando.fotos.push(...files);
+  dibujarFotosEdicion();
+}
+
+async function dibujarFotosEdicion() {
+  const ed = editando;
+  const fotos = [...ed.fotos];
+  const subidas = fotos.filter((f) => f.src);
+  const urls = new Map((await firmar(subidas.map((f) => f.src)).catch(() => [])).map((u, i) => [subidas[i].src, u]));
+  if (fotos.length !== ed.fotos.length || fotos.some((f, i) => f !== ed.fotos[i])) return; // cambió mientras tanto
+  ed.cajaFotos.replaceChildren(
+    ...fotos.map((f) => {
+      const fig = crear('figure', 'foto');
+      const im = crear('img');
+      im.alt = '';
+      im.src = f.src ? (urls.get(f.src) ?? '') : URL.createObjectURL(f);
+      if (!f.src) im.onload = () => URL.revokeObjectURL(im.src);
+      const b = crear('button', 'quitar', '✕');
+      b.type = 'button';
+      b.title = 'Quitar';
+      b.addEventListener('click', () => {
+        ed.fotos = ed.fotos.filter((x) => x !== f);
+        if (editando === ed) dibujarFotosEdicion();
+      });
+      fig.append(im, b);
+      return fig;
+    }),
+  );
+}
+
+async function guardarEdicion() {
+  const ed = editando;
+  if (!ed || ed.guardar.disabled) return;
+  const texto = ed.area.value.trim();
+  if (!texto && !ed.fotos.length) {
+    avisarFicha('El comentario no puede quedar vacío.');
+    return;
+  }
+  if (!edicionConCambios()) {
+    cancelarEdicion();
+    return;
+  }
+  ed.guardar.disabled = true;
+  await ejecutar(async () => {
+    const imagenes = [];
+    for (const f of ed.fotos) imagenes.push(f.src ? f : await subirImagen(f));
+    await rpc('code_task_comentario_editar', { p_id: ed.id, p_texto: texto, p_imagenes: imagenes });
+    if (editando === ed) editando = null;
+  }, true);
+  ed.guardar.disabled = false;
 }
 
 function dibujarAdjuntos() {
@@ -614,7 +765,9 @@ $('#f-subir').addEventListener('change', (e) => {
 // Pegar o arrastrar fotos: en la zona de comentario van al comentario; en el resto, a la tarea.
 function recibirFotos(files, destino) {
   if (!files.length) return false;
-  if (destino?.closest('#f-redactar')) {
+  if (editando && destino?.closest('.comentario.editando')) {
+    sumarFotosEdicion(files);
+  } else if (destino?.closest('#f-redactar')) {
     adjuntos.push(...files);
     dibujarAdjuntos();
   } else {
