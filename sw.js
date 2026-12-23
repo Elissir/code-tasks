@@ -1,7 +1,7 @@
 // Service worker de Code Tasks: recibe los avisos (Web Push) aunque la página esté cerrada,
 // muestra la notificación de Windows y pone en el ícono de la app instalada cuántas tareas
 // tienen cambios sin ver. Los avisos los manda la función code-tasks-push de Supabase cuando
-// otra persona cambia una tarea; si hay más de 5 cambios seguidos llega un solo resumen.
+// cambia algo que le toca a esta persona; si hay más de 5 cambios seguidos llega un solo resumen.
 //
 // Guarda los ids de las tareas sin ver en Cache Storage: así el número sobrevive aunque Windows
 // esconda la notificación. Cuando la página está abierta, manda la lista real ("sincronizar").

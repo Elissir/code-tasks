@@ -776,7 +776,11 @@ async function dibujarComentarios(lista) {
       cabeza.append(acciones);
     }
     art.append(cabeza);
-    if (c.texto) art.append(crear('p', 'texto', c.texto));
+    if (c.texto) {
+      const p = crear('p', 'texto');
+      p.append(...conMenciones(c.texto));
+      art.append(p);
+    }
     if (c.imagenes.length) {
       const fotos = crear('div', 'fotos');
       await dibujarFotos(fotos, c.imagenes, null);
@@ -796,6 +800,126 @@ async function dibujarComentarios(lista) {
     area.setSelectionRange(...cursor);
   }
 }
+
+// ---------- Menciones con @ ----------
+// "@Nombre Apellido", o "@Nombre" si no hay otro igual, sin distinguir mayúsculas ni acentos.
+// La misma regla que usa la base para avisar (_code_tasks_mencionados). plano() no cambia el largo.
+const plano = (s) => s.toLowerCase().replace(/[áéíóúüñ]/g, (c) => 'aeiouun'['áéíóúüñ'.indexOf(c)]);
+const primeroDe = (p) => p.nombre.split(' ')[0];
+const primeroUnico = (p) => personas.filter((x) => plano(primeroDe(x)) === plano(primeroDe(p))).length === 1;
+
+// El texto en partes para append(), con las menciones resaltadas.
+function conMenciones(texto) {
+  const formas = new Map(); // forma sin acentos -> persona
+  for (const p of personas) {
+    formas.set(plano(p.nombre), p);
+    if (primeroUnico(p)) formas.set(plano(primeroDe(p)), p);
+  }
+  if (!formas.size || !texto.includes('@')) return [texto];
+  const opciones = [...formas.keys()].sort((a, b) => b.length - a.length).map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const partes = [];
+  let desde = 0;
+  for (const m of plano(texto).matchAll(new RegExp(`(?<![\\p{L}\\p{N}_.@])@(${opciones.join('|')})(?![\\p{L}\\p{N}_])`, 'gu'))) {
+    const persona = formas.get(m[1]);
+    const marca = crear('span', `mencion${persona.email === yo ? ' yo' : ''}`, texto.slice(m.index, m.index + m[0].length));
+    marca.title = persona.nombre;
+    partes.push(texto.slice(desde, m.index), marca);
+    desde = m.index + m[0].length;
+  }
+  return [...partes, texto.slice(desde)];
+}
+
+// Dónde está el carácter `pos` de un textarea en la pantalla (con una copia invisible del texto).
+function lugarEnPantalla(area, pos) {
+  const estilo = getComputedStyle(area);
+  const copia = crear('div');
+  for (const k of ['font', 'lineHeight', 'letterSpacing', 'padding', 'border', 'boxSizing', 'tabSize']) copia.style[k] = estilo[k];
+  Object.assign(copia.style, { position: 'fixed', left: '0', top: '0', visibility: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'break-word', width: `${area.offsetWidth}px` });
+  const marca = crear('span', null, '@');
+  copia.append(area.value.slice(0, pos), marca);
+  ficha.append(copia);
+  const caja = area.getBoundingClientRect();
+  const lugar = { x: caja.left + marca.offsetLeft, y: caja.top + marca.offsetTop - area.scrollTop, alto: marca.offsetHeight };
+  copia.remove();
+  return lugar;
+}
+
+// Al escribir @ en un textarea de la ficha aparece el equipo: flechas y Enter (o Tab), o clic.
+const listaMenciones = crear('ul', 'persona-lista menciones');
+listaMenciones.setAttribute('role', 'listbox');
+listaMenciones.setAttribute('aria-label', 'Mencionar a');
+listaMenciones.hidden = true;
+ficha.append(listaMenciones);
+let mencion = null; // { area, desde, opciones, i } mientras la lista está abierta
+
+function cerrarMenciones() {
+  mencion = null;
+  listaMenciones.hidden = true;
+}
+
+function buscarMencion(area) {
+  const cursor = area.selectionStart;
+  const m = cursor === area.selectionEnd && /(?:^|[^\p{L}\p{N}_.@])@([\p{L}\p{N}]*(?: [\p{L}\p{N}]+)*)$/u.exec(area.value.slice(0, cursor));
+  const buscado = m ? plano(m[1]) : '';
+  const opciones = m ? personas.filter((p) => p.email !== yo
+    && (plano(p.nombre).startsWith(buscado) || plano(p.nombre).split(' ').some((x) => x.startsWith(buscado)))) : [];
+  if (!opciones.length) return cerrarMenciones();
+  mencion = { area, desde: cursor - m[1].length - 1, opciones, i: 0 };
+  listaMenciones.replaceChildren(...opciones.map((p, i) => {
+    const li = crear('li');
+    li.setAttribute('role', 'option');
+    li.append(filaPersona(p.email));
+    li.addEventListener('mousedown', (e) => e.preventDefault()); // no saca el cursor del texto
+    li.addEventListener('click', () => elegirMencion(i));
+    return li;
+  }));
+  marcarMencion(0);
+  listaMenciones.hidden = false;
+  const { x, y, alto } = lugarEnPantalla(area, mencion.desde);
+  const { offsetWidth: ancho, offsetHeight: largo } = listaMenciones;
+  const abajo = y + alto + 4;
+  listaMenciones.style.left = `${Math.max(8, Math.min(x, innerWidth - ancho - 8))}px`;
+  listaMenciones.style.top = `${abajo + largo > innerHeight - 8 ? Math.max(8, y - largo - 4) : abajo}px`;
+}
+
+function marcarMencion(i) {
+  mencion.i = (i + mencion.opciones.length) % mencion.opciones.length;
+  [...listaMenciones.children].forEach((li, n) => li.setAttribute('aria-selected', String(n === mencion.i)));
+  listaMenciones.children[mencion.i].scrollIntoView({ block: 'nearest' });
+}
+
+function elegirMencion(i) {
+  const { area, desde, opciones } = mencion;
+  const p = opciones[i];
+  area.focus();
+  area.setSelectionRange(desde, area.selectionStart);
+  // Como si se escribiera: se puede deshacer con Ctrl+Z y la descripción se guarda al salir.
+  document.execCommand('insertText', false, `@${primeroUnico(p) ? primeroDe(p) : p.nombre} `);
+  cerrarMenciones();
+}
+
+function permitirMenciones(area) {
+  area.addEventListener('input', () => buscarMencion(area));
+  area.addEventListener('click', () => buscarMencion(area));
+  area.addEventListener('blur', cerrarMenciones);
+  area.addEventListener('keydown', (e) => {
+    if (!mencion || e.isComposing || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'ArrowDown') marcarMencion(mencion.i + 1);
+    else if (e.key === 'ArrowUp') marcarMencion(mencion.i - 1);
+    else if (e.key === 'Enter' || e.key === 'Tab') elegirMencion(mencion.i);
+    else if (e.key === 'Escape') cerrarMenciones(); // cierra la lista, no la ficha ni la edición
+    else {
+      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) cerrarMenciones();
+      return;
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  });
+}
+permitirMenciones($('#f-comentario'));
+permitirMenciones($('#f-desc'));
+ficha.addEventListener('scroll', cerrarMenciones, true);
+ficha.addEventListener('close', cerrarMenciones);
 
 // ---------- Editar un comentario propio ----------
 const mismasFotos = (a, b) => a.length === b.length && a.every((f, i) => f.src && f.src === b[i].src);
@@ -821,6 +945,7 @@ function editarComentario(c) {
   area.title = 'Ctrl+Enter para guardar, Esc para cancelar. Se pueden pegar o arrastrar fotos';
   area.setAttribute('aria-label', 'Editar comentario');
   area.addEventListener('input', () => ajustarAltura(area));
+  permitirMenciones(area);
 
   const adjuntar = crear('label', 'extra', '📷');
   adjuntar.title = 'Adjuntar fotos al comentario';
@@ -1157,7 +1282,7 @@ async function prepararAvisos() {
     boton.textContent = activo ? '🔔 Avisos activados' : '🔔 Activar avisos';
     boton.title = activo
       ? 'Toca para dejar de recibir notificaciones en este navegador'
-      : 'Recibir una notificación de Windows cuando otra persona cambie una tarea: la cree, la mueva, la edite, le ponga fotos, la comente o la archive';
+      : 'Recibir una notificación de Windows cuando cambie una tarea tuya, te toque revisar una o alguien te mencione con @';
   };
   const guardar = async (sub) => {
     const j = sub.toJSON();

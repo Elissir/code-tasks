@@ -383,3 +383,9 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 /* Ficha de tarea nueva (borrador): sin comentarios ni archivar; con botón Crear. */
 #ficha:not(.borrador) .solo-borrador, #ficha.borrador .solo-tarea { display: none; }
 .f-titulo::placeholder { color: var(--suave); font-weight: 600; }
+
+/* Menciones con @. */
+.mencion { color: var(--acento); font-weight: 600; }
+.mencion.yo { padding: 0 3px; border-radius: 4px; background: color-mix(in srgb, var(--acento) 18%, transparent); }
+.persona-lista.menciones { position: fixed; max-height: 240px; }
+.persona-lista.menciones li[aria-selected="true"] { background: var(--hover); font-weight: 400; }
