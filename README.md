@@ -6,6 +6,7 @@ Tablero de tareas de código del equipo de Bros Fight Fire: <https://bff.elissir
 - Cada tarea es **task** o **bug** (🐞) y puede tener a alguien **asignado** y un **reviewer** (se ven en la tarjeta con su foto de Google; el reviewer, con un 👁).
 - Cada tarea tiene una ficha con descripción, **fotos** (subir, pegar con Ctrl+V o arrastrar) y **comentarios** (también con fotos).
 - **Archivar** la saca del tablero sin borrarla; desde "Archivadas" se puede restaurar.
+- **Historial:** cada ficha tiene el suyo (desplegar "Historial") y el botón 🕘 Historial muestra todos los cambios del tablero juntos, con el antes y después de los textos y las fotos agregadas o quitadas.
 - **Sin ver:** una tarjeta con punto rojo cambió (nueva, de columna, editada, con fotos o comentarios nuevos) desde la última vez que *tú* la abriste. Se guarda en el servidor: sigue marcada aunque cierres la app, hasta que abras esa tarea.
 - **App instalable y notificaciones de Windows:** "⬇ Instalar" la deja con ícono propio en la barra de tareas; "🔔 Activar avisos" manda una notificación cuando otra persona cambia una tarea (la crea, la mueve de columna, edita el título, la descripción, el tipo, el asignado o el reviewer, agrega o quita fotos, comenta, la archiva o la restaura), aunque la app esté cerrada. Los cambios seguidos se juntan (se espera a que pasen 10 segundos sin cambios): hasta 5 llegan por separado y con más de 5 llega un solo resumen. El número sobre el ícono = tareas sin ver (Windows solo lo dibuja con la ventana abierta o minimizada).
 

@@ -3,6 +3,7 @@
 //   code_task_* de la base, que firman el historial (tabla cambios) y disparan los avisos.
 // - "Sin ver": la vista code_tasks_tablero dice qué tareas cambiaron desde que cada persona
 //   las abrió. Abrir la ficha las da por vistas (code_task_visto).
+// - Historial: la vista code_tasks_historial (sobre cambios), por tarea en la ficha y general.
 // - Fotos: bucket privado "code-tasks", con URLs firmadas de 1 h.
 // - En vivo: la base manda un aviso "cambio" por Realtime y la página recarga.
 // - Notificaciones de Windows y contador del ícono: sw.js + función code-tasks-push.
@@ -104,7 +105,8 @@ async function refrescarAhora() {
   atrasado = false;
   try {
     await cargarTablero();
-    if (!$('#archivo').hidden) await cargarArchivo();
+    if (vista === 'archivo') await cargarArchivo();
+    if (vista === 'historial') await cargarHistorial();
     if (fichaId) await refrescarFicha();
   } catch (e) {
     avisar(e.message);
@@ -271,13 +273,221 @@ async function cargarArchivo() {
 // pendientes (mostrarSinVer le pasa la lista vacía al service worker, que las cierra).
 $('#btn-visto').addEventListener('click', () => ejecutar(() => rpc('code_task_visto_todas')));
 
-$('#btn-archivo').addEventListener('click', async () => {
-  const ver = $('#archivo').hidden;
-  $('#archivo').hidden = !ver;
-  $('#tablero').hidden = ver;
-  $('#btn-archivo').textContent = ver ? '← Tablero' : '🗄 Archivadas';
-  if (ver) await cargarArchivo().catch((e) => avisar(e.message));
+// ---------- Vistas: tablero, archivadas e historial general ----------
+let vista = 'tablero';
+async function verVista(v) {
+  vista = v;
+  for (const id of ['tablero', 'archivo', 'historial']) $(`#${id}`).hidden = id !== v;
+  $('#btn-archivo').textContent = v === 'archivo' ? '← Tablero' : '🗄 Archivadas';
+  $('#btn-historial').textContent = v === 'historial' ? '← Tablero' : '🕘 Historial';
+  try {
+    if (v === 'archivo') await cargarArchivo();
+    if (v === 'historial') {
+      historial = [];
+      await cargarHistorial();
+    }
+  } catch (e) {
+    avisar(e.message);
+  }
+}
+$('#btn-archivo').addEventListener('click', () => verVista(vista === 'archivo' ? 'tablero' : 'archivo'));
+$('#btn-historial').addEventListener('click', () => verVista(vista === 'historial' ? 'tablero' : 'historial'));
+
+// ---------- Historial ----------
+const POR_PAGINA = 100;
+let historial = [];      // el general, del más nuevo al más viejo (solo crece: nunca cambia lo ya cargado)
+let hayMasHistorial = false;
+const detallesAbiertos = new Set(); // ids con el "antes y después" desplegado (sobrevive a las recargas)
+
+const nombreColumna = (id) => COLUMNAS.find((c) => c.id === id)?.nombre ?? id;
+const nombreTipo = (t) => (t === 'bug' ? 'Bug' : 'Task');
+const cuantas = (n) => (n === 1 ? 'una foto' : `${n} fotos`);
+const recortar = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+const fotosQueFaltan = (de, en) => (de ?? []).filter((f) => !(en ?? []).some((x) => x.src === f.src));
+
+// Un cambio -> qué se hizo (frases) y qué se puede desplegar (textos y fotos).
+function describir(h) {
+  const frases = [];
+  const detalles = []; // { titulo, texto } o { titulo, fotos }
+  const texto = (titulo, t) => t && detalles.push({ titulo, texto: t });
+  const fotos = (titulo, f) => f?.length && detalles.push({ titulo, fotos: f });
+  const cambioFotos = ([antes, despues], donde) => {
+    const mas = fotosQueFaltan(despues, antes);
+    const menos = fotosQueFaltan(antes, despues);
+    if (mas.length) frases.push(`agregó ${cuantas(mas.length)}${donde}`);
+    if (menos.length) frases.push(`quitó ${cuantas(menos.length)}${donde}`);
+    if (!mas.length && !menos.length) frases.push(`reordenó las fotos${donde}`);
+    fotos('Agregadas', mas);
+    fotos('Quitadas', menos);
+  };
+  const cambioTexto = ([antes, despues]) => {
+    detalles.push({ titulo: 'Antes', texto: antes || '(vacío)' }, { titulo: 'Después', texto: despues || '(vacío)' });
+  };
+  const c = h.campos ?? {};
+  const f = h.fila ?? {};
+
+  if (h.que === 'comentario') {
+    if (h.operacion === 'cambio') {
+      if (c.texto) { frases.push('editó un comentario'); cambioTexto(c.texto); }
+      if (c.imagenes) cambioFotos(c.imagenes, ' en un comentario');
+    } else {
+      frases.push(h.operacion === 'alta' ? 'comentó' : 'borró un comentario');
+      texto('Comentario', f.texto);
+      fotos('Fotos', f.imagenes);
+    }
+    return { frases, detalles };
+  }
+
+  if (h.operacion === 'alta') {
+    frases.push(`creó la tarea en ${nombreColumna(f.columna)}`);
+    texto('Descripción', f.descripcion);
+    fotos('Fotos', f.imagenes);
+  } else if (h.operacion === 'baja') {
+    frases.push('borró la tarea');
+    texto('Descripción', f.descripcion);
+    fotos('Fotos', f.imagenes);
+  } else {
+    if (c.titulo) frases.push(`cambió el título de «${c.titulo[0]}» a «${c.titulo[1]}»`);
+    if (c.columna) frases.push(`movió la tarea de ${nombreColumna(c.columna[0])} a ${nombreColumna(c.columna[1])}`);
+    else if (c.orden) frases.push('cambió la prioridad');
+    if (c.descripcion) { frases.push(c.descripcion[0] ? 'cambió la descripción' : 'escribió la descripción'); cambioTexto(c.descripcion); }
+    if (c.tipo) frases.push(`cambió el tipo de ${nombreTipo(c.tipo[0])} a ${nombreTipo(c.tipo[1])}`);
+    if (c.asignado) frases.push(c.asignado[1] ? `asignó la tarea a ${nombreDe(c.asignado[1])}` : `quitó a ${nombreDe(c.asignado[0])} como asignado`);
+    if (c.reviewer) frases.push(c.reviewer[1] ? `puso a ${nombreDe(c.reviewer[1])} como reviewer` : `quitó a ${nombreDe(c.reviewer[0])} como reviewer`);
+    if (c.imagenes) cambioFotos(c.imagenes, '');
+    if (c.archivada) frases.push(c.archivada[1] ? 'archivó la tarea' : 'restauró la tarea');
+  }
+  return { frases, detalles };
+}
+
+function dibujarDetalle(detalles) {
+  const caja = crear('div', 'cambio-detalle');
+  for (const x of detalles) {
+    const parte = crear('div');
+    parte.append(crear('h4', null, x.titulo));
+    if (x.fotos) {
+      const fotos = crear('div', 'fotos chicas');
+      dibujarFotos(fotos, x.fotos, null).catch((e) => fotos.replaceWith(crear('p', 'meta', e.message)));
+      parte.append(fotos);
+    } else {
+      parte.append(crear('p', 'texto', x.texto));
+    }
+    caja.append(parte);
+  }
+  return caja;
+}
+
+// general: muestra a qué tarea pertenece (y la abre) y solo la hora, porque va agrupado por día.
+function filaCambio(h, general) {
+  const { frases, detalles } = describir(h);
+  const fila = crear('article', 'cambio');
+  const cuerpo = crear('div', 'cambio-cuerpo');
+  const linea = crear('p', 'cambio-linea');
+  linea.append(crear('strong', null, nombreDe(h.quien) || 'Alguien'), ` ${frases.join(', ') || 'hizo un cambio'}`);
+  cuerpo.append(linea);
+
+  if (general) {
+    const titulo = h.titulo ?? '(tarea borrada)';
+    if (h.existe) {
+      const abrir = crear('button', 'link', titulo);
+      abrir.type = 'button';
+      abrir.addEventListener('click', () => abrirFicha(h.task_id));
+      cuerpo.append(abrir);
+    } else {
+      cuerpo.append(crear('span', 'meta', titulo));
+    }
+  }
+
+  if (detalles.length) {
+    const primero = detalles.find((x) => x.texto);
+    const resumen = h.campos ? 'Ver el cambio' : primero ? recortar(primero.texto.replace(/\s+/g, ' '), 90) : 'Ver fotos';
+    const det = crear('details');
+    det.append(crear('summary', null, resumen));
+    const desplegar = () => det.children.length < 2 && det.append(dibujarDetalle(detalles));
+    if (detallesAbiertos.has(h.id)) { det.open = true; desplegar(); }
+    det.addEventListener('toggle', () => {
+      if (det.open) { detallesAbiertos.add(h.id); desplegar(); } else detallesAbiertos.delete(h.id);
+    });
+    cuerpo.append(det);
+  }
+
+  const hora = crear('time', null, general ? new Date(h.cuando).toLocaleTimeString(undefined, { timeStyle: 'short' }) : fecha(h.cuando));
+  hora.title = fecha(h.cuando);
+  fila.append(avatar(h.quien), cuerpo, hora);
+  return fila;
+}
+
+function nombreDia(iso) {
+  const dia = new Date(iso);
+  const hoy = new Date();
+  const ayer = new Date();
+  ayer.setDate(hoy.getDate() - 1);
+  if (dia.toDateString() === hoy.toDateString()) return 'Hoy';
+  if (dia.toDateString() === ayer.toDateString()) return 'Ayer';
+  return dia.toLocaleDateString(undefined, { dateStyle: 'full' });
+}
+
+const pedirHistorial = () => supabase.from('code_tasks_historial').select('*').order('id', { ascending: false });
+
+// La primera vez trae la última página; después, solo lo nuevo.
+async function cargarHistorial() {
+  const lista = historial;
+  if (!lista.length) {
+    const r = await q(pedirHistorial().limit(POR_PAGINA + 1));
+    if (lista !== historial) return; // se volvió a abrir mientras cargaba
+    hayMasHistorial = r.length > POR_PAGINA;
+    historial = r.slice(0, POR_PAGINA);
+  } else {
+    const nuevos = await q(pedirHistorial().gt('id', lista[0].id));
+    if (lista !== historial || !nuevos.length) return;
+    historial = [...nuevos, ...lista];
+  }
+  dibujarHistorial();
+}
+
+function dibujarHistorial() {
+  const nodos = [];
+  let dia = null;
+  for (const h of historial) {
+    const d = nombreDia(h.cuando);
+    if (d !== dia) nodos.push(crear('h3', 'dia', (dia = d)));
+    nodos.push(filaCambio(h, true));
+  }
+  $('#historial-lista').replaceChildren(...nodos);
+  $('#historial-vacio').hidden = historial.length > 0;
+  $('#historial-mas').hidden = !hayMasHistorial;
+}
+
+$('#historial-mas').addEventListener('click', async () => {
+  const boton = $('#historial-mas');
+  const lista = historial;
+  boton.disabled = true;
+  try {
+    const r = await q(pedirHistorial().lt('id', lista[lista.length - 1].id).limit(POR_PAGINA + 1));
+    if (lista !== historial) return;
+    hayMasHistorial = r.length > POR_PAGINA;
+    historial = [...lista, ...r.slice(0, POR_PAGINA)];
+    dibujarHistorial();
+  } catch (e) {
+    avisar(e.message);
+  } finally {
+    boton.disabled = false;
+  }
 });
+
+// En la ficha: se carga recién al desplegarlo. Se vuelve a dibujar solo si hay algo nuevo.
+async function cargarHistorialFicha() {
+  const id = fichaId;
+  if (!id || !$('#f-historial').open) return;
+  const lista = await q(pedirHistorial().eq('task_id', id));
+  if (id !== fichaId) return;
+  const caja = $('#f-historial-lista');
+  const marca = `${id}|${lista[0]?.id}`;
+  if (caja.dataset.marca === marca) return;
+  caja.dataset.marca = marca;
+  caja.replaceChildren(...lista.map((h) => filaCambio(h, false)));
+}
+$('#f-historial').addEventListener('toggle', () => cargarHistorialFicha().catch((e) => avisarFicha(e.message)));
 
 // ---------- Fotos ----------
 const urlsFirmadas = new Map(); // src -> { url, vence }
@@ -463,6 +673,8 @@ async function abrirFicha(id) {
     $('#f-meta').textContent = '';
     $('#f-fotos').replaceChildren();
     $('#f-comentarios').replaceChildren();
+    $('#f-historial-lista').replaceChildren();
+    delete $('#f-historial-lista').dataset.marca;
   }
   fichaId = id;
   if (!ficha.open) ficha.showModal();
@@ -520,6 +732,7 @@ async function refrescarFicha() {
   $('#f-restaurar').hidden = !t.archivada;
   await dibujarFotos($('#f-fotos'), t.imagenes, quitarFoto);
   await dibujarComentarios(comentarios);
+  await cargarHistorialFicha();
 
   // Abrirla (o tenerla abierta mientras cambia) la da por vista.
   // Una sola vez por cada cambio nuevo: si fallara, no queda pidiendo en bucle.

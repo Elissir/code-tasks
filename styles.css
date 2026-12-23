@@ -229,6 +229,25 @@ h1 { margin: 0; font-size: 20px; }
 }
 .archivada .link { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--texto); }
 
+/* ---------- Historial (general y en la ficha) ---------- */
+.historial { display: flex; flex-direction: column; }
+.historial .dia { margin: 20px 0 4px; font-size: 13px; color: var(--suave); }
+.historial .dia::first-letter { text-transform: uppercase; }
+.cambio { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--borde); }
+.cambio:last-child { border-bottom: 0; }
+.cambio-cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.cambio-linea { margin: 0; overflow-wrap: anywhere; }
+.cambio .link { overflow-wrap: anywhere; }
+.cambio time { flex: none; color: var(--suave); font-size: 12px; line-height: 22px; }
+.cambio details { width: 100%; font-size: 13px; }
+.cambio summary { color: var(--suave); cursor: pointer; overflow-wrap: anywhere; }
+.cambio summary:hover { color: var(--texto); }
+.cambio-detalle { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 4px; padding: 10px 12px; background: var(--hover); border-radius: var(--radio); }
+.cambio-detalle h4 { margin: 0 0 2px; font-size: 12px; color: var(--suave); }
+.cambio-detalle .texto { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#historial-mas { margin-top: 14px; }
+#f-historial > summary { font-size: 14px; font-weight: 700; cursor: pointer; }
+
 /* ---------- Ficha ---------- */
 dialog {
   border: 1px solid var(--borde);

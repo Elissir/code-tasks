@@ -18,6 +18,7 @@
     <span id="pendientes" class="pendientes" hidden></span>
     <button type="button" id="btn-visto" class="extra" hidden title="Quita los puntos rojos, el número del ícono y las notificaciones de Windows">✓ Marcar todo como visto</button>
     <div class="extras">
+      <button type="button" id="btn-historial" class="extra" title="Todos los cambios del tablero, del más nuevo al más viejo">🕘 Historial</button>
       <button type="button" id="btn-archivo" class="extra">🗄 Archivadas</button>
       <button type="button" id="btn-instalar" class="extra" title="Instalar como app: ícono propio en la barra de tareas" hidden>⬇ Instalar</button>
       <button type="button" id="btn-avisos" class="extra" hidden>🔔 Activar avisos</button>
@@ -32,6 +33,13 @@
     <h2>Archivadas</h2>
     <ol id="archivo-lista"></ol>
     <p id="archivo-vacio" class="vacio" hidden>No hay tareas archivadas.</p>
+  </section>
+
+  <section id="historial" class="archivo" hidden>
+    <h2>Historial</h2>
+    <div id="historial-lista" class="historial"></div>
+    <p id="historial-vacio" class="vacio" hidden>Todavía no hay cambios.</p>
+    <button type="button" id="historial-mas" class="extra" hidden>Ver más</button>
   </section>
 
   <dialog id="ficha" aria-labelledby="f-titulo">
@@ -86,6 +94,11 @@
           </div>
         </div>
       </section>
+
+      <details id="f-historial" class="bloque solo-tarea">
+        <summary>Historial</summary>
+        <div id="f-historial-lista" class="historial"></div>
+      </details>
 
       <p id="f-aviso" class="aviso" hidden></p>
 
