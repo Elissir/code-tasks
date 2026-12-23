@@ -396,6 +396,15 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .emoji-fila { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .emoji-fila .emoji { font-size: 18px; line-height: 1.2; }
 
+.reacciones { display: flex; flex-wrap: wrap; gap: 4px; }
+.reacciones:empty { display: none; }
+.reaccion { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border: 1px solid var(--borde); border-radius: 999px; background: var(--panel); font-size: 12px; line-height: 22px; cursor: pointer; }
+.reaccion .emoji { font-size: 15px; }
+.reaccion:hover { border-color: var(--acento); }
+.reaccion[aria-pressed="true"] { border-color: var(--acento); background: color-mix(in srgb, var(--acento) 18%, transparent); font-weight: 600; }
+.boton-reaccionar { padding: 0 2px; border: 0; background: none; line-height: 1; opacity: .55; cursor: pointer; }
+.boton-reaccionar:hover, .boton-reaccionar:focus-visible, .boton-reaccionar[aria-expanded="true"] { opacity: 1; }
+
 .con-emoji { position: relative; }
 .con-emoji > textarea { display: block; padding-right: 40px; }
 .con-emoji > .f-titulo { padding-right: 40px; }

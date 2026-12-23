@@ -712,7 +712,7 @@ async function refrescarFicha() {
   const id = fichaId;
   const [t, comentarios] = await Promise.all([
     q(supabase.from('code_tasks').select('*').eq('id', id).maybeSingle()),
-    q(supabase.from('code_tasks_comentarios').select('*').eq('task_id', id).order('creado')),
+    q(supabase.from('code_tasks_comentarios').select('*, reacciones:code_tasks_reacciones(email, emoji, creado)').eq('task_id', id).order('creado')),
   ]);
   if (id !== fichaId) return;
   if (!t) {
@@ -762,6 +762,8 @@ async function dibujarComentarios(lista) {
       marca.title = fecha(c.editado);
       cabeza.append(marca);
     }
+    const acciones = crear('span', 'acciones');
+    acciones.append(botonReaccionar(c));
     if (c.autor?.toLowerCase() === yo) {
       const editar = crear('button', 'link chico', 'Editar');
       editar.type = 'button';
@@ -773,10 +775,9 @@ async function dibujarComentarios(lista) {
           ejecutar(() => q(supabase.from('code_tasks_comentarios').delete().eq('id', c.id)), true);
         }
       });
-      const acciones = crear('span', 'acciones');
       acciones.append(editar, borrar);
-      cabeza.append(acciones);
     }
+    cabeza.append(acciones);
     art.append(cabeza);
     if (c.texto) {
       const p = crear('p', 'texto');
@@ -788,6 +789,7 @@ async function dibujarComentarios(lista) {
       await dibujarFotos(fotos, c.imagenes, null);
       art.append(fotos);
     }
+    art.append(barraReacciones(c));
     nodos.push([c.id, art]);
   }
   if (lista !== comentariosActuales) return; // llegó otra recarga mientras se firmaban las fotos
@@ -800,6 +802,14 @@ async function dibujarComentarios(lista) {
   if (cursor) {
     area.focus({ preventScroll: true });
     area.setSelectionRange(...cursor);
+  }
+  // Si se estaba eligiendo una reacción, el selector sigue en el botón nuevo de ese comentario.
+  if (eligiendo?.comentario) {
+    const boton = $(`.boton-reaccionar[data-comentario="${eligiendo.comentario}"]`);
+    if (!boton) return cerrarSelector();
+    eligiendo.boton = boton;
+    boton.setAttribute('aria-expanded', 'true');
+    colocarSelector();
   }
 }
 
@@ -972,7 +982,8 @@ buscador.setAttribute('aria-label', 'Buscar emoji');
 const grilla = crear('div', 'emojis-grilla');
 selector.append(buscador, grilla);
 ficha.append(selector);
-let eligiendo = null; // { area, boton } mientras el selector está abierto
+// Mientras está abierto: { boton, area } para escribir en un texto, o { boton, comentario } para reaccionar.
+let eligiendo = null;
 
 // Los últimos usados en esta computadora; al principio, los más comunes.
 const RECIENTES = 'code-tasks-emojis';
@@ -1008,15 +1019,17 @@ function dibujarEmojis() {
   grilla.scrollTop = 0;
 }
 
-function abrirSelector(area, boton) {
+function abrirSelector(destino) {
   cerrarSugerencias();
-  eligiendo = { area, boton };
-  boton.setAttribute('aria-expanded', 'true');
-  area.focus({ preventScroll: true });
+  cerrarSelector();
+  eligiendo = destino;
+  destino.boton.setAttribute('aria-expanded', 'true');
+  destino.area?.focus({ preventScroll: true });
   buscador.value = '';
   selector.hidden = false;
   dibujarEmojis();
   colocarSelector();
+  if (!destino.area) buscador.focus({ preventScroll: true });
 }
 function colocarSelector() {
   const r = eligiendo.boton.getBoundingClientRect();
@@ -1029,9 +1042,14 @@ function cerrarSelector() {
   selector.hidden = true;
 }
 function ponerEmoji(emoji, seguir) {
-  const { area } = eligiendo;
-  escribirEn(area, area.selectionStart, area.selectionEnd, emoji);
+  const { area, comentario } = eligiendo;
   recordarEmoji(emoji);
+  if (comentario) {
+    const c = comentariosActuales.find((x) => x.id === comentario);
+    if (c && !miReaccion(c, emoji)) reaccionar(c, emoji); // elegir una que ya puse no la saca
+  } else {
+    escribirEn(area, area.selectionStart, area.selectionEnd, emoji);
+  }
   if (!seguir) cerrarSelector();
 }
 
@@ -1042,7 +1060,7 @@ function botonEmoji(area) {
   b.setAttribute('aria-label', 'Poner un emoji');
   b.setAttribute('aria-expanded', 'false');
   b.addEventListener('mousedown', (e) => e.preventDefault()); // no saca el cursor del texto
-  b.addEventListener('click', () => (eligiendo?.boton === b ? cerrarSelector() : abrirSelector(area, b)));
+  b.addEventListener('click', () => (eligiendo?.boton === b ? cerrarSelector() : abrirSelector({ boton: b, area })));
   return b;
 }
 
@@ -1062,12 +1080,12 @@ ficha.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !eligiendo) return;
   e.preventDefault(); // cierra el selector, no la ficha ni la edición
   e.stopPropagation();
-  const { area } = eligiendo;
+  const { area, boton } = eligiendo;
   cerrarSelector();
-  area.focus({ preventScroll: true });
+  (area ?? boton).focus({ preventScroll: true });
 }, true);
 document.addEventListener('pointerdown', (e) => {
-  if (eligiendo && ![selector, eligiendo.boton, eligiendo.area].some((n) => n.contains(e.target))) cerrarSelector();
+  if (eligiendo && ![selector, eligiendo.boton, eligiendo.area].some((n) => n?.contains(e.target))) cerrarSelector();
 }, true);
 
 permitirSugerencias($('#f-comentario'));
@@ -1084,6 +1102,58 @@ ficha.addEventListener('close', () => {
   cerrarSugerencias();
   cerrarSelector();
 });
+
+// ---------- Reacciones a los comentarios ----------
+// Una fila por persona y emoji en code_tasks_reacciones. No avisan a nadie; se ven en vivo.
+const miReaccion = (c, emoji) => (c.reacciones ?? []).some((r) => r.email === yo && r.emoji === emoji);
+
+function botonReaccionar(c) {
+  const b = crear('button', 'boton-reaccionar', '😀');
+  b.type = 'button';
+  b.title = 'Reaccionar con un emoji';
+  b.setAttribute('aria-label', 'Reaccionar con un emoji');
+  b.setAttribute('aria-expanded', 'false');
+  b.dataset.comentario = c.id;
+  b.addEventListener('click', () => (eligiendo?.boton === b ? cerrarSelector() : abrirSelector({ boton: b, comentario: c.id })));
+  return b;
+}
+
+// Un botón por emoji, en el orden en que aparecieron, con cuántos lo pusieron. Tocarlo pone o saca el mío.
+function barraReacciones(c) {
+  const barra = crear('div', 'reacciones');
+  barra.dataset.reacciones = c.id;
+  const porEmoji = new Map();
+  for (const r of [...(c.reacciones ?? [])].sort((a, b) => new Date(a.creado) - new Date(b.creado))) {
+    porEmoji.set(r.emoji, [...(porEmoji.get(r.emoji) ?? []), r.email]);
+  }
+  for (const [emoji, quienes] of porEmoji) {
+    const b = crear('button', 'reaccion');
+    b.type = 'button';
+    b.append(crear('span', 'emoji', emoji), String(quienes.length));
+    b.title = quienes.map((e) => (e === yo ? 'Tú' : nombreDe(e))).join(', ');
+    b.setAttribute('aria-pressed', String(quienes.includes(yo)));
+    b.addEventListener('click', () => reaccionar(c, emoji));
+    barra.append(b);
+  }
+  return barra;
+}
+
+// Se ve al instante y después se guarda, de a una para que dos toques seguidos no se crucen.
+// Si falla, ejecutar muestra el error y vuelve a cargar lo que hay en la base.
+let colaReacciones = Promise.resolve();
+function reaccionar(c, emoji) {
+  const sacar = miReaccion(c, emoji);
+  c.reacciones = sacar
+    ? c.reacciones.filter((r) => r.email !== yo || r.emoji !== emoji)
+    : [...(c.reacciones ?? []), { email: yo, emoji, creado: new Date().toISOString() }];
+  $(`[data-reacciones="${c.id}"]`)?.replaceWith(barraReacciones(c));
+  const tabla = () => supabase.from('code_tasks_reacciones');
+  const pedido = colaReacciones.then(() => q(sacar
+    ? tabla().delete().eq('comentario_id', c.id).eq('email', yo).eq('emoji', emoji)
+    : tabla().upsert({ comentario_id: c.id, email: yo, emoji }, { ignoreDuplicates: true })));
+  colaReacciones = pedido.catch(() => {});
+  ejecutar(() => pedido, true);
+}
 
 // ---------- Editar un comentario propio ----------
 const mismasFotos = (a, b) => a.length === b.length && a.every((f, i) => f.src && f.src === b[i].src);
