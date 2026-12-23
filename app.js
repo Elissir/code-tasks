@@ -1245,6 +1245,28 @@ $('#f-restaurar').addEventListener('click', () => {
   ejecutar(() => rpc('code_task_restaurar', { p_id: id }), true);
 });
 
+// ---------- Modo producer: enterarse de todo ----------
+// Es de cada persona (no del navegador): una fila en code_tasks_producers = prendido.
+// Lo aplica la base al decidir a quién le toca cada cambio.
+async function prepararProducer() {
+  const boton = $('#btn-producer');
+  let activo = (await q(supabase.from('code_tasks_producers').select('email').eq('email', yo))).length > 0;
+  const pintar = () => {
+    boton.setAttribute('aria-pressed', String(activo));
+    boton.title = activo
+      ? 'Prendido: te llegan los cambios de todas las tareas. Toca para recibir solo lo que te toca'
+      : 'Apagado: te llega solo lo que te toca. Toca para recibir los cambios de todas las tareas';
+    boton.hidden = false;
+  };
+  pintar();
+  boton.addEventListener('click', () => ejecutar(async () => {
+    const tabla = supabase.from('code_tasks_producers');
+    await q(activo ? tabla.delete().eq('email', yo) : tabla.upsert({ email: yo }, { ignoreDuplicates: true }));
+    activo = !activo;
+    pintar();
+  }));
+}
+
 // ---------- App instalable y notificaciones de Windows ----------
 let pedidoInstalar = null;
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -1338,6 +1360,7 @@ try {
   supabase.channel('code-tasks').on('broadcast', { event: 'cambio' }, refrescar).subscribe();
   await cargarTablero();
   avisar('');
+  prepararProducer().catch((e) => console.error('producer', e));
   prepararAvisos().catch((e) => console.error('avisos', e));
 
   // Desde una notificación: ?task=<id> abre esa tarea.

@@ -69,6 +69,7 @@ h1 { margin: 0; font-size: 20px; }
 }
 .extra:hover { border-color: var(--acento); }
 .extra.activo { color: var(--suave); }
+.extra[aria-pressed="true"] { border-color: var(--acento); color: var(--acento); font-weight: 600; }
 
 .primario {
   padding: 7px 16px;

@@ -25,6 +25,8 @@ Solo al asignado, al reviewer y a los mencionados; nunca a quien hizo el cambio.
 | Comentario nuevo (editarlo solo deja el punto rojo) | sí | sí |
 | Se archiva o restaura | sí, salvo que esté en Done | solo si está en To Review |
 
+**Modo producer** (botón 🎬, cada uno prende el suyo): le llegan los cambios de todas las tareas, salvo los propios. Se guarda en `code_tasks_producers`.
+
 Las reglas están en los triggers `code_tasks_al_cambiar` y `code_tasks_al_comentar` de la base.
 
 ## Cómo está armado
