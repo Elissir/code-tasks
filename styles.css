@@ -388,5 +388,39 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 /* Menciones con @. */
 .mencion { color: var(--acento); font-weight: 600; }
 .mencion.yo { padding: 0 3px; border-radius: 4px; background: color-mix(in srgb, var(--acento) 18%, transparent); }
-.persona-lista.menciones { position: fixed; max-height: 240px; }
-.persona-lista.menciones li[aria-selected="true"] { background: var(--hover); font-weight: 400; }
+
+/* Sugerencias al escribir (@ y :) y selector de emojis. */
+.persona-lista.sugerencias { position: fixed; max-height: 260px; }
+.persona-lista.sugerencias li[aria-selected="true"] { background: var(--hover); font-weight: 400; }
+.emoji { font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
+.emoji-fila { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.emoji-fila .emoji { font-size: 18px; line-height: 1.2; }
+
+.con-emoji { position: relative; }
+.con-emoji > textarea { display: block; padding-right: 40px; }
+.con-emoji > .f-titulo { padding-right: 40px; }
+.con-emoji > .boton-emoji { position: absolute; right: 6px; bottom: 6px; padding: 2px 5px; border-color: transparent; background: transparent; opacity: .55; }
+.con-emoji > .boton-emoji:hover, .con-emoji > .boton-emoji:focus-visible, .boton-emoji[aria-expanded="true"] { border-color: var(--acento); opacity: 1; }
+
+.selector-emojis {
+  position: fixed;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(344px, calc(100vw - 16px));
+  height: min(340px, calc(100vh - 16px));
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .25);
+}
+.selector-emojis input { padding: 6px 8px; border: 1px solid var(--borde); border-radius: 6px; background: var(--bg); }
+.selector-emojis input:focus { outline: 2px solid var(--acento); outline-offset: -1px; }
+.emojis-grilla { flex: 1; overflow-y: auto; }
+.emojis-grilla h4 { margin: 8px 0 4px; font-size: 12px; color: var(--suave); }
+.emojis-grilla h4:first-child { margin-top: 0; }
+.emojis-grupo { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); }
+.emojis-grupo button { height: 36px; padding: 0; border: 0; border-radius: 6px; background: transparent; font-size: 21px; line-height: 1; cursor: pointer; }
+.emojis-grupo button:hover, .emojis-grupo button:focus-visible { background: var(--hover); outline: none; }

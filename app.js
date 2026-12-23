@@ -8,6 +8,7 @@
 // - En vivo: la base manda un aviso "cambio" por Realtime y la página recarga.
 // - Notificaciones de Windows y contador del ícono: sw.js + función code-tasks-push.
 import Sortable from './vendor/sortable.js';
+import { plano, gruposEmojis, datosDe, emojiExacto, buscarEmojis } from './emojis.js';
 
 const COLUMNAS = [
   { id: 'todo', nombre: 'To Do' },
@@ -302,7 +303,8 @@ const detallesAbiertos = new Set(); // ids con el "antes y después" desplegado 
 const nombreColumna = (id) => COLUMNAS.find((c) => c.id === id)?.nombre ?? id;
 const nombreTipo = (t) => (t === 'bug' ? 'Bug' : 'Task');
 const cuantas = (n) => (n === 1 ? 'una foto' : `${n} fotos`);
-const recortar = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+// Sin dejar medio emoji al final del corte.
+const recortar = (s, n) => (s.length > n ? `${s.slice(0, n - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…` : s);
 const fotosQueFaltan = (de, en) => (de ?? []).filter((f) => !(en ?? []).some((x) => x.src === f.src));
 
 // Un cambio -> qué se hizo (frases) y qué se puede desplegar (textos y fotos).
@@ -804,7 +806,6 @@ async function dibujarComentarios(lista) {
 // ---------- Menciones con @ ----------
 // "@Nombre Apellido", o "@Nombre" si no hay otro igual, sin distinguir mayúsculas ni acentos.
 // La misma regla que usa la base para avisar (_code_tasks_mencionados). plano() no cambia el largo.
-const plano = (s) => s.toLowerCase().replace(/[áéíóúüñ]/g, (c) => 'aeiouun'['áéíóúüñ'.indexOf(c)]);
 const primeroDe = (p) => p.nombre.split(' ')[0];
 const primeroUnico = (p) => personas.filter((x) => plano(primeroDe(x)) === plano(primeroDe(p))).length === 1;
 
@@ -844,82 +845,245 @@ function lugarEnPantalla(area, pos) {
   return lugar;
 }
 
-// Al escribir @ en un textarea de la ficha aparece el equipo: flechas y Enter (o Tab), o clic.
-const listaMenciones = crear('ul', 'persona-lista menciones');
-listaMenciones.setAttribute('role', 'listbox');
-listaMenciones.setAttribute('aria-label', 'Mencionar a');
-listaMenciones.hidden = true;
-ficha.append(listaMenciones);
-let mencion = null; // { area, desde, opciones, i } mientras la lista está abierta
+// ---------- Sugerencias al escribir: @ para el equipo y : para emojis ----------
+// Aparecen al lado del cursor. Se elige con flechas y Enter (o Tab), o con clic.
+const listaSugerencias = crear('ul', 'persona-lista sugerencias');
+listaSugerencias.setAttribute('role', 'listbox');
+listaSugerencias.hidden = true;
+ficha.append(listaSugerencias);
+let sugerencia = null; // { area, desde, opciones: [{ fila, texto }], i } mientras la lista está abierta
 
-function cerrarMenciones() {
-  mencion = null;
-  listaMenciones.hidden = true;
+function cerrarSugerencias() {
+  sugerencia = null;
+  listaSugerencias.hidden = true;
 }
 
-function buscarMencion(area) {
+// Reemplaza lo que hay entre `desde` y `hasta` como si se escribiera: se puede deshacer con
+// Ctrl+Z y la descripción se guarda al salir.
+function escribirEn(area, desde, hasta, texto) {
+  area.focus({ preventScroll: true });
+  area.setSelectionRange(desde, hasta);
+  document.execCommand('insertText', false, texto);
+}
+
+function personasPara(antes) {
+  const m = /(?:^|[^\p{L}\p{N}_.@])@([\p{L}\p{N}]*(?: [\p{L}\p{N}]+)*)$/u.exec(antes);
+  if (!m) return null;
+  const buscado = plano(m[1]);
+  return {
+    titulo: 'Mencionar a',
+    desde: antes.length - m[1].length - 1,
+    opciones: personas
+      .filter((p) => p.email !== yo && (plano(p.nombre).startsWith(buscado) || plano(p.nombre).split(' ').some((x) => x.startsWith(buscado))))
+      .map((p) => ({ fila: filaPersona(p.email), texto: `@${primeroUnico(p) ? primeroDe(p) : p.nombre} ` })),
+  };
+}
+
+// Desde la segunda letra, y no después de letras, números u otro ":" (10:30, http:, a::b).
+function emojisPara(antes) {
+  const m = /(?:^|[^\p{L}\p{N}_:]):([\p{L}\p{N}_+-]{2,})$/u.exec(antes);
+  if (!m) return null;
+  return {
+    titulo: 'Emojis',
+    desde: antes.length - m[1].length - 1,
+    opciones: buscarEmojis(m[1], 7).map(({ emoji, nombre }) => {
+      const fila = crear('span', 'emoji-fila');
+      fila.append(crear('span', 'emoji', emoji), `:${nombre}:`);
+      return { fila, texto: emoji };
+    }),
+  };
+}
+
+function sugerir(area, conPersonas) {
   const cursor = area.selectionStart;
-  const m = cursor === area.selectionEnd && /(?:^|[^\p{L}\p{N}_.@])@([\p{L}\p{N}]*(?: [\p{L}\p{N}]+)*)$/u.exec(area.value.slice(0, cursor));
-  const buscado = m ? plano(m[1]) : '';
-  const opciones = m ? personas.filter((p) => p.email !== yo
-    && (plano(p.nombre).startsWith(buscado) || plano(p.nombre).split(' ').some((x) => x.startsWith(buscado)))) : [];
-  if (!opciones.length) return cerrarMenciones();
-  mencion = { area, desde: cursor - m[1].length - 1, opciones, i: 0 };
-  listaMenciones.replaceChildren(...opciones.map((p, i) => {
+  const antes = cursor === area.selectionEnd ? area.value.slice(0, cursor) : '';
+  const s = (conPersonas && personasPara(antes)) || emojisPara(antes);
+  if (!s?.opciones.length) return cerrarSugerencias();
+  cerrarSelector();
+  sugerencia = { area, desde: s.desde, opciones: s.opciones, i: 0 };
+  listaSugerencias.setAttribute('aria-label', s.titulo);
+  listaSugerencias.replaceChildren(...s.opciones.map(({ fila }, i) => {
     const li = crear('li');
     li.setAttribute('role', 'option');
-    li.append(filaPersona(p.email));
+    li.append(fila);
     li.addEventListener('mousedown', (e) => e.preventDefault()); // no saca el cursor del texto
-    li.addEventListener('click', () => elegirMencion(i));
+    li.addEventListener('click', () => elegirSugerencia(i));
     return li;
   }));
-  marcarMencion(0);
-  listaMenciones.hidden = false;
-  const { x, y, alto } = lugarEnPantalla(area, mencion.desde);
-  const { offsetWidth: ancho, offsetHeight: largo } = listaMenciones;
+  marcarSugerencia(0);
+  listaSugerencias.hidden = false;
+  colocar(listaSugerencias, lugarEnPantalla(area, sugerencia.desde));
+}
+
+// Pone una ventanita fija debajo de { x, y, alto }, o arriba si no entra.
+function colocar(caja, { x, y, alto }) {
+  const { offsetWidth: ancho, offsetHeight: largo } = caja;
   const abajo = y + alto + 4;
-  listaMenciones.style.left = `${Math.max(8, Math.min(x, innerWidth - ancho - 8))}px`;
-  listaMenciones.style.top = `${abajo + largo > innerHeight - 8 ? Math.max(8, y - largo - 4) : abajo}px`;
+  caja.style.left = `${Math.max(8, Math.min(x, innerWidth - ancho - 8))}px`;
+  caja.style.top = `${Math.max(8, abajo + largo > innerHeight - 8 ? Math.min(y, innerHeight - 8) - largo - 4 : abajo)}px`;
 }
 
-function marcarMencion(i) {
-  mencion.i = (i + mencion.opciones.length) % mencion.opciones.length;
-  [...listaMenciones.children].forEach((li, n) => li.setAttribute('aria-selected', String(n === mencion.i)));
-  listaMenciones.children[mencion.i].scrollIntoView({ block: 'nearest' });
+function marcarSugerencia(i) {
+  sugerencia.i = (i + sugerencia.opciones.length) % sugerencia.opciones.length;
+  [...listaSugerencias.children].forEach((li, n) => li.setAttribute('aria-selected', String(n === sugerencia.i)));
+  listaSugerencias.children[sugerencia.i].scrollIntoView({ block: 'nearest' });
 }
 
-function elegirMencion(i) {
-  const { area, desde, opciones } = mencion;
-  const p = opciones[i];
-  area.focus();
-  area.setSelectionRange(desde, area.selectionStart);
-  // Como si se escribiera: se puede deshacer con Ctrl+Z y la descripción se guarda al salir.
-  document.execCommand('insertText', false, `@${primeroUnico(p) ? primeroDe(p) : p.nombre} `);
-  cerrarMenciones();
+function elegirSugerencia(i) {
+  const { area, desde, opciones } = sugerencia;
+  escribirEn(area, desde, area.selectionStart, opciones[i].texto);
+  cerrarSugerencias();
 }
 
-function permitirMenciones(area) {
-  area.addEventListener('input', () => buscarMencion(area));
-  area.addEventListener('click', () => buscarMencion(area));
-  area.addEventListener('blur', cerrarMenciones);
+function permitirSugerencias(area, conPersonas = true) {
+  area.addEventListener('input', (e) => {
+    // ":fuego:" completo se cambia solo.
+    const cursor = area.selectionStart;
+    const m = e.data?.endsWith(':') && /(?:^|[^\p{L}\p{N}_:]):([\p{L}\p{N}_+-]{2,}):$/u.exec(area.value.slice(0, cursor));
+    const hallado = m && emojiExacto(m[1]);
+    if (hallado) escribirEn(area, cursor - m[1].length - 2, cursor, hallado.emoji);
+    else sugerir(area, conPersonas);
+  });
+  area.addEventListener('click', () => sugerir(area, conPersonas));
+  area.addEventListener('blur', cerrarSugerencias);
   area.addEventListener('keydown', (e) => {
-    if (!mencion || e.isComposing || e.ctrlKey || e.metaKey) return;
-    if (e.key === 'ArrowDown') marcarMencion(mencion.i + 1);
-    else if (e.key === 'ArrowUp') marcarMencion(mencion.i - 1);
-    else if (e.key === 'Enter' || e.key === 'Tab') elegirMencion(mencion.i);
-    else if (e.key === 'Escape') cerrarMenciones(); // cierra la lista, no la ficha ni la edición
+    if (!sugerencia || e.isComposing || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'ArrowDown') marcarSugerencia(sugerencia.i + 1);
+    else if (e.key === 'ArrowUp') marcarSugerencia(sugerencia.i - 1);
+    else if (e.key === 'Enter' || e.key === 'Tab') elegirSugerencia(sugerencia.i);
+    else if (e.key === 'Escape') cerrarSugerencias(); // cierra la lista, no la ficha ni la edición
     else {
-      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) cerrarMenciones();
+      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) cerrarSugerencias();
       return;
     }
     e.preventDefault();
     e.stopImmediatePropagation();
   });
 }
-permitirMenciones($('#f-comentario'));
-permitirMenciones($('#f-desc'));
-ficha.addEventListener('scroll', cerrarMenciones, true);
-ficha.addEventListener('close', cerrarMenciones);
+
+// ---------- Selector de emojis (botón 😀) ----------
+const selector = crear('div', 'selector-emojis');
+selector.setAttribute('role', 'dialog');
+selector.setAttribute('aria-label', 'Elegir un emoji');
+selector.hidden = true;
+const buscador = crear('input');
+Object.assign(buscador, { type: 'search', placeholder: 'Buscar emoji', autocomplete: 'off' });
+buscador.setAttribute('aria-label', 'Buscar emoji');
+const grilla = crear('div', 'emojis-grilla');
+selector.append(buscador, grilla);
+ficha.append(selector);
+let eligiendo = null; // { area, boton } mientras el selector está abierto
+
+// Los últimos usados en esta computadora; al principio, los más comunes.
+const RECIENTES = 'code-tasks-emojis';
+function recientes() {
+  try {
+    const r = JSON.parse(localStorage.getItem(RECIENTES));
+    if (Array.isArray(r) && r.length) return r;
+  } catch { /* sin almacenamiento o dañado: los comunes */ }
+  return ['👍', '✅', '👀', '🔥', '🎉', '😂', '❤️', '🙏'];
+}
+function recordarEmoji(emoji) {
+  try {
+    localStorage.setItem(RECIENTES, JSON.stringify([emoji, ...recientes().filter((x) => x !== emoji)].slice(0, 16)));
+  } catch { /* sin almacenamiento: no se recuerdan */ }
+}
+
+function dibujarEmojis() {
+  const buscado = buscador.value.trim();
+  const grupos = buscado
+    ? [{ grupo: 'Resultados', emojis: buscarEmojis(buscado) }]
+    : [{ grupo: 'Recientes', emojis: recientes().map(datosDe).filter(Boolean) }, ...gruposEmojis];
+  grilla.replaceChildren(...grupos.flatMap(({ grupo, emojis }) => {
+    const caja = crear('div', 'emojis-grupo');
+    caja.append(...emojis.map(({ emoji, nombre }) => {
+      const b = crear('button', 'emoji', emoji);
+      b.type = 'button';
+      b.title = `:${nombre}:`;
+      b.setAttribute('aria-label', nombre.replaceAll('_', ' '));
+      return b;
+    }));
+    return [crear('h4', null, emojis.length ? grupo : 'No hay emojis con ese nombre'), caja];
+  }));
+  grilla.scrollTop = 0;
+}
+
+function abrirSelector(area, boton) {
+  cerrarSugerencias();
+  eligiendo = { area, boton };
+  boton.setAttribute('aria-expanded', 'true');
+  area.focus({ preventScroll: true });
+  buscador.value = '';
+  selector.hidden = false;
+  dibujarEmojis();
+  colocarSelector();
+}
+function colocarSelector() {
+  const r = eligiendo.boton.getBoundingClientRect();
+  colocar(selector, { x: r.left, y: r.top, alto: r.height });
+}
+function cerrarSelector() {
+  if (!eligiendo) return;
+  eligiendo.boton.setAttribute('aria-expanded', 'false');
+  eligiendo = null;
+  selector.hidden = true;
+}
+function ponerEmoji(emoji, seguir) {
+  const { area } = eligiendo;
+  escribirEn(area, area.selectionStart, area.selectionEnd, emoji);
+  recordarEmoji(emoji);
+  if (!seguir) cerrarSelector();
+}
+
+function botonEmoji(area) {
+  const b = crear('button', 'extra boton-emoji', '😀');
+  b.type = 'button';
+  b.title = 'Poner un emoji. También se puede escribir : y el nombre, por ejemplo :fuego';
+  b.setAttribute('aria-label', 'Poner un emoji');
+  b.setAttribute('aria-expanded', 'false');
+  b.addEventListener('mousedown', (e) => e.preventDefault()); // no saca el cursor del texto
+  b.addEventListener('click', () => (eligiendo?.boton === b ? cerrarSelector() : abrirSelector(area, b)));
+  return b;
+}
+
+buscador.addEventListener('input', dibujarEmojis);
+buscador.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const primero = grilla.querySelector('button');
+  if (primero) ponerEmoji(primero.textContent, e.shiftKey);
+});
+selector.addEventListener('mousedown', (e) => { if (e.target !== buscador) e.preventDefault(); });
+grilla.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b) ponerEmoji(b.textContent, e.shiftKey); // con Shift se pueden poner varios
+});
+ficha.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !eligiendo) return;
+  e.preventDefault(); // cierra el selector, no la ficha ni la edición
+  e.stopPropagation();
+  const { area } = eligiendo;
+  cerrarSelector();
+  area.focus({ preventScroll: true });
+}, true);
+document.addEventListener('pointerdown', (e) => {
+  if (eligiendo && ![selector, eligiendo.boton, eligiendo.area].some((n) => n.contains(e.target))) cerrarSelector();
+}, true);
+
+permitirSugerencias($('#f-comentario'));
+permitirSugerencias($('#f-desc'));
+permitirSugerencias($('#f-titulo'), false);
+$('#f-titulo').after(botonEmoji($('#f-titulo')));
+$('#f-desc').after(botonEmoji($('#f-desc')));
+$('#f-adjuntar').closest('label').after(botonEmoji($('#f-comentario')));
+ficha.addEventListener('scroll', (e) => {
+  if (e.target !== listaSugerencias) cerrarSugerencias();
+  if (eligiendo && !selector.contains(e.target)) colocarSelector();
+}, true);
+ficha.addEventListener('close', () => {
+  cerrarSugerencias();
+  cerrarSelector();
+});
 
 // ---------- Editar un comentario propio ----------
 const mismasFotos = (a, b) => a.length === b.length && a.every((f, i) => f.src && f.src === b[i].src);
@@ -945,7 +1109,7 @@ function editarComentario(c) {
   area.title = 'Ctrl+Enter para guardar, Esc para cancelar. Se pueden pegar o arrastrar fotos';
   area.setAttribute('aria-label', 'Editar comentario');
   area.addEventListener('input', () => ajustarAltura(area));
-  permitirMenciones(area);
+  permitirSugerencias(area);
 
   const adjuntar = crear('label', 'extra', '📷');
   adjuntar.title = 'Adjuntar fotos al comentario';
@@ -966,7 +1130,9 @@ function editarComentario(c) {
   const botones = crear('span', 'botones');
   botones.append(cancelar, guardar);
   const pie = crear('div', 'redactar-pie');
-  pie.append(adjuntar, botones);
+  const herramientas = crear('span', 'botones');
+  herramientas.append(adjuntar, botonEmoji(area));
+  pie.append(herramientas, botones);
   const cajaFotos = crear('div', 'fotos chicas');
   nodo.append(cabeza, area, cajaFotos, pie);
 

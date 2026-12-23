@@ -8,6 +8,7 @@ Tablero de tareas de código del equipo de Bros Fight Fire: <https://bff.elissir
 - **Archivar** la saca del tablero sin borrarla; desde "Archivadas" se puede restaurar.
 - **Historial:** cada ficha tiene el suyo (desplegar "Historial") y el botón 🕘 Historial muestra todos los cambios del tablero juntos, con el antes y después de los textos y las fotos agregadas o quitadas.
 - **Menciones:** con `@` en un comentario o en la descripción se elige a alguien del equipo; le llega aunque la tarea no sea suya (solo por esa mención).
+- **Emojis:** botón 😀 en el título, la descripción y los comentarios, o escribir `:` y el nombre en español o el de Discord (`:fuego`, `:fire`). La lista está en `emojis.js`.
 - **Sin ver:** una tarjeta con punto rojo tiene un cambio que *te toca* (mismas reglas que los avisos, abajo) desde la última vez que la abriste. Se guarda en el servidor: sigue marcada aunque cierres la app, hasta que abras esa tarea.
 - **App instalable y notificaciones de Windows:** "⬇ Instalar" la deja con ícono propio en la barra de tareas; "🔔 Activar avisos" manda las notificaciones aunque la app esté cerrada. Los cambios seguidos se juntan (se espera a que pasen 10 segundos sin cambios): hasta 5 llegan por separado y con más de 5 llega un solo resumen. El número sobre el ícono = tareas sin ver (Windows solo lo dibuja con la ventana abierta o minimizada).
 
@@ -33,7 +34,7 @@ Las reglas están en los triggers `code_tasks_al_cambiar` y `code_tasks_al_comen
 
 | Pieza | Dónde |
 |---|---|
-| Página (sin compilación) | `index.html`, `app.js`, `styles.css` en este repo, publicado con GitHub Pages |
+| Página (sin compilación) | `index.html`, `app.js`, `emojis.js`, `styles.css` en este repo, publicado con GitHub Pages |
 | Login | `/sesion.js` del portal (Google + Supabase; entra quien esté en `miembros`) |
 | Arrastre | `vendor/sortable.js` (SortableJS, copia local) |
 | Datos | Supabase "Time Tracker": `code_tasks`, `code_tasks_comentarios`, `code_tasks_actividad`, `code_tasks_novedades` (qué le toca a cada uno), `code_tasks_vistas` y la vista `code_tasks_tablero` (con `sin_ver`). Se escribe con las funciones `code_task_*` (ver la guía `leeme` de la base) |
