@@ -2,7 +2,7 @@
 
 Tablero de tareas de código del equipo de Bros Fight Fire: <https://bff.elissirgames.com/code-tasks/> (login con Google, como el roadmap).
 
-- Cuatro columnas: **To Do**, **Doing**, **To Review** y **Done**. Se arrastra para ordenar (arriba = más importante; en To Do se ve el número de prioridad) y entre columnas para cambiar el estado. "+ Nueva tarea" abre una ficha vacía (título, descripción, tipo, asignado, reviewer, fotos) y se crea con "Crear" o Enter en el título.
+- Cuatro columnas: **To Do**, **Doing**, **To Review** y **Done**. Se arrastra para ordenar (arriba = más importante; en To Do se ve el número de prioridad) y entre columnas para cambiar el estado. "+ Nueva tarea" abre una ficha vacía (título, descripción, tipo, asignado, reviewer, fotos) y se crea con "Crear" o Enter en el título. Hay uno arriba y otro abajo de cada columna: el de arriba la crea primera y el de abajo, última.
 - Cada tarea es **task** o **bug** (🐞) y puede tener a alguien **asignado** y un **reviewer** (se ven en la tarjeta con su foto de Google; el reviewer, con un 👁).
 - Cada tarea tiene una ficha con descripción, **fotos** (subir, pegar con Ctrl+V o arrastrar) y **comentarios** (también con fotos).
 - **Archivar** la saca del tablero sin borrarla; desde "Archivadas" se puede restaurar.

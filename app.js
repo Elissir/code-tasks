@@ -135,11 +135,15 @@ function armarTablero() {
       if (li) abrirFicha(li.dataset.id);
     });
 
-    // Abre la ficha vacía (modo borrador) con esta columna elegida.
-    const nueva = crear('button', 'nueva', '+ Nueva tarea');
-    nueva.type = 'button';
-    nueva.addEventListener('click', () => abrirNueva(c.id));
-    sec.append(cabeza, ol, nueva);
+    // Abren la ficha vacía (modo borrador) con esta columna elegida: el de arriba la crea primera; el de abajo, última.
+    const botonNueva = (arriba) => {
+      const b = crear('button', 'nueva', '+ Nueva tarea');
+      b.type = 'button';
+      b.title = arriba ? 'Queda primera en la columna' : 'Queda última en la columna';
+      b.addEventListener('click', () => abrirNueva(c.id, arriba));
+      return b;
+    };
+    sec.append(cabeza, botonNueva(true), ol, botonNueva(false));
     $('#tablero').append(sec);
 
     Sortable.create(ol, {
@@ -595,12 +599,12 @@ async function quitarFoto(src) {
 const ficha = $('#ficha');
 let adjuntos = []; // fotos esperando para el próximo comentario
 const vistosPedidos = new Set(); // "<id>|<último cambio>" ya marcados como vistos
-let borrador = null; // { imagenes } mientras se arma una tarea nueva (todavía no existe en la base)
+let borrador = null; // { imagenes, arriba } mientras se arma una tarea nueva (todavía no existe en la base)
 
 // Ficha vacía para una tarea nueva: no se guarda nada hasta "Crear".
-function abrirNueva(columna) {
+function abrirNueva(columna, arriba) {
   fichaId = null;
-  borrador = { imagenes: [] };
+  borrador = { imagenes: [], arriba };
   ficha.classList.add('borrador');
   avisarFicha('');
   $('#f-titulo').value = '';
@@ -635,6 +639,7 @@ async function crearBorrador() {
       p_asignado: selAsignado.valor(),
       p_reviewer: selReviewer.valor(),
       p_imagenes: borrador.imagenes,
+      p_al_principio: borrador.arriba,
     });
   }, true);
   $('#f-crear').disabled = false;
